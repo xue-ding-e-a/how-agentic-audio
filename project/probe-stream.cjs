@@ -1,0 +1,4 @@
+const {models,body}=require('./synth.cjs'),fs=require('fs'),path=require('path');
+const chapters=JSON.parse(fs.readFileSync('reader.html','utf8').split(' book=')[1].split(';\nlet c=')[0]);
+let text=chapters[1].parts[0].s;console.log(text.length);let key=require('./api-key.cjs')();let start=Date.now();
+(async()=>{let r=await fetch('https://apiproxy.paigod.work/v3/'+models[0],{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({...body(models[0],text),stream:true}),signal:AbortSignal.timeout(120000)});console.log(r.status,r.headers.get('content-type'),Date.now()-start);let data=[];for await(let b of r.body){if(data.length<3)console.log(b.length,Date.now()-start);data.push(b)}let buf=Buffer.concat(data);fs.writeFileSync('probe.bin',buf);console.log(buf.length,Date.now()-start,buf.slice(0,100).toString().replaceAll(key,'***'))})()

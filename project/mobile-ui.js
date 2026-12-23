@@ -1,0 +1,14 @@
+const relay='__RELAY__',local=location.hostname==='127.0.0.1',cloudDialog=el('settings'),cloudKey=el('cloudKey'),settingsBtn=el('connect');let credential='',resumeAfter=false;const pending=new Map();
+function caption(){settingsBtn.textContent=credential?'云端已连接':local?'本机合成':'手机 AI 设置'}caption();
+function settings(resume=false){resumeAfter=resume;cloudKey.value='';el('forget').hidden=!credential;cloudDialog.showModal()}
+settingsBtn.onclick=()=>settings();el('cancel').onclick=()=>cloudDialog.close();cloudDialog.onclose=()=>{cloudKey.value=''};
+el('forget').onclick=()=>{stop();credential='';prepared='';caption();cloudDialog.close();ui('已移除本次密钥')};
+el('saveKey').onclick=()=>{let v=cloudKey.value.trim().replace(/^Bearer\s+/i,'');if(!/^[a-zA-Z0-9._-]{16,512}$/.test(v)){cloudKey.setCustomValidity('请检查密钥格式');cloudKey.reportValidity();return}credential=v;cloudKey.value='';cloudDialog.close();caption();if(resumeAfter)run();else ui('已启用云端合成')};cloudKey.oninput=()=>cloudKey.setCustomValidity('');
+const cacheName='how-agentic-tts-v2';function cacheUrl(path){return new URL('./offline/'+name(path),location.href).href}
+async function request(path,pre=false){let sample=published.includes(name(path));if(sample){let r=await fetch('./'+name(path));if(!r.ok)throw Error('音频下载失败');return r}
+let cloud=!!credential;let cache;try{cache=await caches.open(cacheName);let hit=await cache.match(cacheUrl(path));if(hit)return new Response(hit.body,{headers:{'Content-Type':'audio/mpeg','X-Cache':'HIT'}})}catch{}
+if(pending.has(path)){let b=await pending.get(path);return new Response(b,{headers:{'Content-Type':'audio/mpeg','X-Cache':'HIT'}})}
+if(!cloud&&!local&&/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent))throw Error('设置手机 AI 后即可播放');
+let [,,m,i,j]=path.split('/');let promise=cloud?fetch(relay+'/api/tts',{method:'POST',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',headers:{Authorization:'Bearer '+credential,'Content-Type':'application/json'},body:JSON.stringify({model:+m,text:book[i].parts[j].s})}):fetch('http://127.0.0.1:17629'+path,{method:'POST',headers:{'X-Reader':'how-agentic'},targetAddressSpace:'loopback'});
+let first=promise.then(r=>{if(!r.ok)throw Error(({401:'密钥无效，请重新设置',403:'请检查密钥权限或 IP 白名单',402:'请检查接口余额',429:'请求过多，请稍后重试'})[r.status]||'生成失败，请检查模型权限后重试');if(!r.headers.get('content-type')?.startsWith('audio/'))throw Error('服务未返回音频');return r},()=>{throw Error(cloud?'云端连接失败，请检查网络':'设置手机 AI 后即可播放')});
+let copy=first.then(async r=>{let b=await r.clone().blob();if(b.size<800)throw Error('音频不完整');try{await cache?.put(cacheUrl(path),new Response(b,{headers:{'Content-Type':'audio/mpeg'}}))}catch{}return b}).finally(()=>pending.delete(path));pending.set(path,copy);copy.catch(()=>{});let r=await first;return cloud?new Response(r.body,{headers:{'Content-Type':'audio/mpeg','X-Cache':'MISS'}}):r}

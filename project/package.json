@@ -1,0 +1,14 @@
+{
+  "name": "how-agentic-audio",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node live.cjs",
+    "preview:mobile": "node make-mobile.cjs http://127.0.0.1:18920",
+    "build:mobile": "node make-mobile.cjs",
+    "test:mobile": "npm run preview:mobile && node test-mobile.cjs",
+    "test:pages": "node pages-test.cjs"
+  }
+}
