@@ -23,7 +23,7 @@
   <a href="https://github.com/datawhalechina/how-agentic">原书</a>
 </p>
 
-![远山听书手机端：左侧为章节目录，中间为跟读高亮与播放器，右侧为听书设置](docs/screenshots/mobile-showcase.jpg)
+![远山听书手机端：左侧为章节目录，中间为跟读高亮与播放器，右侧为听书设置](https://xue-ding-e-a.github.io/how-agentic-audio/docs/screenshots/mobile-showcase.jpg)
 
 **第一次听？** [打开听书页](https://xue-ding-e-a.github.io/how-agentic-audio/)，点左上角目录，选「认识智能体」，按底部 ▶。默认播放 MiniMax 合成的有声男声，**全书无需登录、无需 API Key**。网页按段加载，播放时预读下一段，不会在打开时下载整本书。
 
