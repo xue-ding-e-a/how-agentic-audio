@@ -11,23 +11,35 @@
 .apiHeader{border-bottom:1px solid var(--hairline);align-items:flex-start}
 #closeAPI{font-size:25px;margin-right:-10px}
 .apiFields{padding:2px 20px 12px;overflow:auto;overscroll-behavior:contain;scroll-padding:14px}
-.apiFields label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
-.apiFields :is(input,textarea){width:100%;min-width:0;border:1px solid #175a4c36;border-radius:12px;background:#fffefa;color:var(--ink);font:400 16px/1.45 system-ui;padding:9px 10px;cursor:text}
-.apiFields input{height:44px}
-.apiFields textarea{display:block;resize:vertical;min-height:72px}
-.apiFields textarea:focus-visible{outline:2px solid #297e64;outline-offset:-2px}
-.apiFields>small{display:block;margin-top:4px}
-.apiPair{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:10px}
-.apiPair input{margin-top:4px}
+.apiFields label{display:flex;justify-content:space-between;align-items:baseline;gap:4px;font-size:14px;font-weight:600;margin:10px 0 4px}
+.apiFields :is(input,textarea,select){width:100%;min-width:0;border:1px solid #175a4c36;border-radius:12px;background:#fffefa;color:var(--ink);font:400 16px/1.45 system-ui;padding:9px 10px;cursor:text}
+.apiFields :is(input,select){height:44px}
+.apiFields select{display:block;cursor:pointer;text-overflow:ellipsis}
+.apiFields select+input{margin-top:6px}
+.apiFields textarea{display:block;resize:vertical;min-height:66px}
+.apiFields :is(textarea,select):focus-visible{outline:2px solid #297e64;outline-offset:-2px}
+.apiFields small{display:block;margin-top:4px}
+.apiFields label small{margin:0}
+.apiConnect{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+#fetchModels{background:#dceade;padding:0 14px;font-size:14px;font-weight:600}
+.apiSound{padding-top:10px;margin-top:12px;border-top:1px solid var(--hairline)}
+.apiSound h3{margin:0;font-size:17px;color:var(--green)}
+.apiSound h3+label{margin-top:8px}
 #apiPresets{display:flex;gap:6px;margin-bottom:6px}
 #apiPresets button{flex:1;font-size:13px;background:#e6eee3}
 #apiPresets [aria-pressed=true],#applyAPI{background:var(--green);color:white}
-#apiSettings :disabled{opacity:.6;cursor:default}
-#apiPrivacy{margin:12px 0 0;background:#eceee5;padding:10px 12px;border-radius:12px}
+#apiSettings :disabled{color:#707873;background:#e8e9e4;border-color:transparent;opacity:1;cursor:default}
+#apiSettings :disabled::placeholder{color:#777f79}
+#apiPrivacy{margin-top:6px}
 #forgetAPI{font-size:13px;color:#9b402b;width:100%;margin-top:5px}
 .apiFooter{padding-block:10px 14px;border-top:1px solid var(--hairline)}
 .apiFooter button{flex:1;font-size:15px;font-weight:600}
 #previewAPI{border:1px solid #175a4c46}
 #apiFeedback{color:var(--green);margin-bottom:8px;font-size:13px}
 #apiFeedback[data-error]{color:#a53829}
+@media(max-height:850px){
+  #apiSettings{max-height:94dvh}
+  .apiHeader,.apiFooter{padding-block:9px}
+  .apiFields label{margin-top:8px}
+}
 @media(max-height:520px){.apiHeader,.apiFooter{padding-block:6px}.apiHeader small{display:none}}

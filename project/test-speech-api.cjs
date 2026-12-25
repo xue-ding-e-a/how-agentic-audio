@@ -9,13 +9,27 @@ const url = 'https://speech.test/custom/v1/audio/speech';
 const token = 'fake-test-credential';
 
 async function check(page) {
-  const calls = [], unexpected = [];
-  let status = 200;
+  const calls = [], unexpected = [], queries = [];
+  let status = 200, listStatus = 200;
+  const models = [
+    {id:'chat-large'}, {id:'whisper-speech-to-text'}, {id:'tts-1'}, {id:'gpt-4o-mini-tts'},
+    {id:'my-tts', voices:[{voice_id:'narrator_01',name:'旁白一'},'narrator_02']},
+    {id:'story',task:'text-to-speech',voice_required:false},
+    {id:'my-tts'}, {id:'private-tts-'+token}, {id:'plain-tts'}, {id:'no-style', supported_voices:['oak'], supports_instructions:false}
+  ];
+  let modelData = models;
+  let pending;
   page.setDefaultTimeout(9000);
   page.on('pageerror', error => unexpected.push(error.message));
   await page.route('**/*', async route => {
     const request = route.request();
     if (request.url() === site) return route.fulfill({path:path.join(root,'index.html'), contentType:'text/html;charset=utf-8'});
+    if (request.url() === 'https://speech.test/custom/v1/models' && request.method() === 'GET') {
+      queries.push({headers:await request.allHeaders(), body:request.postData()});
+      if (pending) await pending;
+      return route.fulfill({status:listStatus, headers:{'Access-Control-Allow-Origin':'*'},
+        json:listStatus === 200 ? {data:modelData} : {error:token}});
+    }
     if (request.url() === url && request.method() === 'POST') {
       const headers = await request.allHeaders();
       calls.push({body:request.postDataJSON(), headers});
@@ -34,6 +48,11 @@ async function check(page) {
   });
   const tap = id => page.tap('#'+id);
   const fill = (name, value) => page.fill('#api'+name, value);
+  const choose = (name,value) => page.selectOption('#api'+name, value);
+  const fetchModels = async () => {
+    await tap('fetchModels');
+    await page.waitForSelector('#fetchModels:enabled');
+  };
   const feedback = () => page.textContent('#apiFeedback');
   const count = n => assert.equal(calls.length, n, 'Unexpected paid call count');
   const checkSecrets = async () => {
@@ -47,7 +66,9 @@ async function check(page) {
   assert.equal(await page.getAttribute('#model','value'), '0');
   await tap('closeAPI');
   await tap('openAPI');
-  assert.equal(await page.inputValue('#apiModel'), 'gpt-4o-mini-tts');
+  assert.equal(await page.inputValue('#apiEndpoint'), '');
+  assert.doesNotMatch(await page.innerText('#apiSettings'), /发送至|api\.openai\.com|paigod\.work/);
+  for (const id of ['fetchModels','apiModel','apiVoice','apiStyle','previewAPI','applyAPI']) assert.ok(await page.isDisabled('#'+id));
   assert.equal(await page.getAttribute('#apiKey','type'), 'password');
   for (const width of [320,390]) {
     await page.setViewportSize({width,height:width === 320 ? 568 : 844});
@@ -59,17 +80,40 @@ async function check(page) {
   }
   for (const bad of ['http://speech.test/', 'https://user:pwd@speech.test/', 'https://speech.test/?key=a']) {
     await fill('Endpoint', bad);
-    await tap('previewAPI');
+    assert.ok(await page.isDisabled('#fetchModels'));
     assert.match(await feedback(), /HTTPS/);
   }
   await fill('Endpoint', 'https://speech.test/custom/v1/');
-  await tap('applyAPI');
+  assert.ok(await page.isDisabled('#applyAPI'));
   assert.match(await feedback(), /API Key/);
   await fill('Key', token);
-  await fill('Model', 'tts-1');
+  assert.equal(queries.length,0);
+  assert.ok(await page.isDisabled('#apiVoice'));
+  await fetchModels();
+  assert.equal(queries.length,1);
+  assert.deepEqual(await page.locator('#apiModel option').evaluateAll(opts=>opts.map(o=>o.value)),
+    ['', 'tts-1','gpt-4o-mini-tts','my-tts','story','plain-tts','no-style','__manual__']);
+  await choose('Model', 'tts-1');
   assert.ok(await page.isDisabled('#apiStyle'));
-  await fill('Model', 'my-tts');
-  await fill('Voice', 'narrator_01');
+  assert.ok(await page.isDisabled('#apiPresets button:first-child'));
+  assert.equal(await page.locator('#apiVoice option[value="coral"]').count(),0);
+  await choose('Model','gpt-4o-mini-tts');
+  await choose('Voice','coral');
+  assert.match(await page.innerText('#voiceSource'),/常用/);
+  await choose('Model','no-style');
+  assert.equal(await page.inputValue('#apiVoice'),'oak');
+  assert.ok(await page.isDisabled('#apiStyle'));
+  await choose('Model','plain-tts');
+  assert.ok(await page.isVisible('#apiVoiceCustom'));
+  assert.ok(await page.isDisabled('#previewAPI'));
+  await choose('Model','story');
+  assert.equal(await page.inputValue('#apiVoice'),'__default__');
+  assert.ok(await page.isEnabled('#apiStyle'));
+  await choose('Model', 'my-tts');
+  assert.equal(await page.inputValue('#apiVoice'),'');
+  assert.match(await page.innerText('#voiceSource'),/服务商/);
+  assert.deepEqual(await page.locator('#apiVoice option').allTextContents(),['请选择音色','旁白一','narrator_02','手动填写音色 ID']);
+  await choose('Voice', 'narrator_01');
   await page.getByText('专业讲解',{exact:true}).tap();
   assert.match(await page.inputValue('#apiStyle'), /关键词/);
   const style = '轻柔、放松，句与句之间稍停。';
@@ -83,8 +127,8 @@ async function check(page) {
   await tap('applyAPI');
   await page.locator('#playbackDrawer').waitFor({state:'hidden'});
   assert.equal(await page.getAttribute('#model','value'), '3');
-  assert.equal(await page.textContent('#voice'), 'narrator_01');
-  assert.equal(await page.textContent('#apiCurrent'), 'my-tts · narrator_01');
+  assert.equal(await page.textContent('#voice'), '旁白一');
+  assert.equal(await page.textContent('#apiCurrent'), 'my-tts · 旁白一');
   assert.equal(await page.inputValue('#apiKey'), '');
   await checkSecrets();
   count(1);
@@ -103,7 +147,9 @@ async function check(page) {
   await tap('openPlayback');
   await tap('openAPI');
   await fill('Endpoint','https://other.test/v1');
-  await tap('previewAPI');
+  assert.ok(await page.isDisabled('#previewAPI'));
+  assert.ok(await page.isDisabled('#apiModel'));
+  assert.equal(await page.locator('#apiModel option[value="my-tts"]').count(),0);
   assert.match(await feedback(),/API Key/);
   count(3);
   await tap('closeAPI');
@@ -141,22 +187,58 @@ async function check(page) {
   await tap('model');
   await tap('picker [data-value="0"]');
   await tap('openAPI');
-  await tap('previewAPI');
+  assert.ok(await page.isDisabled('#previewAPI'));
   assert.match(await feedback(), /API Key/);
   await fill('Key',token);
+  listStatus = 401;
+  await fetchModels();
+  assert.match(await feedback(), /无效/);
+  await checkSecrets();
+  listStatus = 200;
+  modelData = [{id:'chat-only'}];
+  await fetchModels();
+  assert.match(await feedback(), /没有识别/);
+  listStatus = 404;
+  await fetchModels();
+  assert.match(await feedback(), /手动填写/);
+  await choose('Model','__manual__');
+  await fill('ModelCustom','my-tts');
+  await fill('VoiceCustom','narrator_01');
+  assert.ok(await page.isEnabled('#applyAPI'));
   await tap('applyAPI');
   await page.reload();
   await tap('openPlayback');
   assert.equal(await page.getAttribute('#model','value'),'0');
   await tap('openAPI');
-  assert.equal(await page.inputValue('#apiVoice'),'narrator_01');
-  await tap('previewAPI');
+  assert.equal(await page.inputValue('#apiEndpoint'),'https://speech.test/custom/v1/');
+  assert.ok(await page.isDisabled('#apiModel'));
   assert.match(await feedback(),/API Key/);
+  await fill('Key',token);
+  listStatus = 200;
+  modelData = models;
+  await fetchModels();
+  assert.equal(await page.inputValue('#apiModel'),'my-tts');
+  assert.equal(await page.inputValue('#apiVoice'),'narrator_01');
+  let release;
+  pending = new Promise(resolve => {release=resolve;});
+  const started = page.waitForRequest('https://speech.test/custom/v1/models');
+  await tap('fetchModels');
+  await started;
+  await fill('Endpoint','https://other.test/v1');
+  release();
+  assert.ok(await page.isDisabled('#apiModel'));
+  assert.equal(await page.inputValue('#apiKey'),'');
+  assert.equal(await page.inputValue('#apiModel'),'');
+  assert.equal(queries.length,6);
+  for (const {headers,body} of queries) {
+    assert.equal(headers.authorization,'Bearer '+token);
+    assert.ok(!headers.referer && !headers.cookie && !body);
+  }
   await tap('forgetAPI');
   assert.equal(await page.evaluate(() => localStorage.getItem('readerSpeechAPI')),null);
   count(6);
   assert.deepEqual(unexpected, []);
-  console.log('PASS: API settings, preview, playback, billing guards, switching, errors and credential isolation');
+  console.log('PASS: empty state, model discovery, voice filtering, manual fallback, stale requests, preview, playback, billing guards and key isolation');
 }
 
 (async () => {

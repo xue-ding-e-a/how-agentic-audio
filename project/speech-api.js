@@ -2,13 +2,16 @@
 // preferences, URLs, the playback selection, media metadata or error messages.
 speechAPI = (() => {
   const panel = el('apiSettings'), endpoint = el('apiEndpoint'), key = el('apiKey');
-  const modelId = el('apiModel'), voiceId = el('apiVoice'), style = el('apiStyle');
+  const modelList = el('apiModel'), voiceList = el('apiVoice'), style = el('apiStyle');
+  const customModel = el('apiModelCustom'), customVoice = el('apiVoiceCustom');
+  const discover = el('fetchModels'), apply = el('applyAPI');
   const preview = el('previewAPI'), feedback = el('apiFeedback'), forget = el('forgetAPI');
   const presets = [...el('apiPresets').children];
   const pref = 'readerSpeechAPI';
-  const defaults = {url:'https://api.openai.com/v1', model:'gpt-4o-mini-tts', voice:'coral', instructions:''};
+  const defaults = {url:'', model:'', voice:'', instructions:''};
   const example = '欢迎来到远山听书。今天，我们从一个简单的问题开始：什么是智能体？';
-  let saved = defaults, active, audition, clip;
+  let saved = defaults, active, audition, clip, lookup;
+  let catalog = [];
   try {
     const data = JSON.parse(readPreference(pref));
     if (data && Object.keys(defaults).every(k => typeof data[k] === 'string')) saved = data;
@@ -27,28 +30,178 @@ speechAPI = (() => {
     feedback.textContent = text;
     feedback.toggleAttribute('data-error', error);
   }
-  function reflect() {
-    const url = address();
-    el('apiDestination').textContent = url ? `发送至 ${url}` : '填写 HTTPS 基础地址或完整语音接口，不带密钥和查询参数。';
-    key.placeholder = active && url === active.url ? '已设置 · 留空沿用当前密钥' : '粘贴限额密钥';
-    for (const b of presets) b.setAttribute('aria-pressed', String(b.dataset.style === style.value));
-    const legacy = /^tts-1(-hd)?$/.test(modelId.value.trim());
-    el('apiStyleHint').textContent = legacy ? '此模型不支持风格描述。可切换为 gpt-4o-mini-tts。' : '可直接改写。模型不支持 instructions 时请留空。';
-    style.disabled = legacy;
-    for (const b of presets) b.disabled = legacy;
-    message('试听和逐段播放可能计费，保存不发起请求。');
-  }
-  function config() {
+  function connection() {
     const url = address();
     const credential = key.value.trim() || (active?.url === url ? active.credential : '');
-    const model = modelId.value.trim(), voice = voiceId.value.trim();
-    function invalid(field, text) { field.focus(); throw Error(text); }
-    if (!url) invalid(endpoint, '请填写不含账号、密码或查询参数的 HTTPS 地址');
-    if (!/^[!-~]+$/.test(credential)) invalid(key, '请填入此接口的 API Key，不含 Bearer 前缀');
-    if (!model) invalid(modelId, '请填写语音模型 ID');
-    if (!voice) invalid(voiceId, '请填写音色 ID');
-    const instructions = style.disabled ? '' : style.value.trim();
-    return {url, credential, model, voice, instructions};
+    return {url, credential, valid:!!url && /^[!-~]+$/.test(credential)};
+  }
+  const manual = '__manual__', automatic = '__default__';
+  const selected = (list, field) => list.value === manual ? field.value.trim() : list.value;
+  const modelValue = () => selected(modelList, customModel);
+  const voiceValue = () => selected(voiceList, customVoice);
+  const currentModel = () => catalog.find(entry => entry.id === modelValue());
+  function config() {
+    const {url, credential, valid} = connection();
+    const model = modelValue(), voice = voiceValue();
+    if (!valid || !model || !voice || lookup) throw Error('请先完成接口和声音设置');
+    return {url, credential, model, voice:voice === automatic ? '' : voice,
+      instructions:style.disabled ? '' : style.value.trim()};
+  }
+
+  // Model listing is optional. A compatible speech service need not publish
+  // voice metadata, and a chat model in the same account is not a TTS model.
+  function parseCatalog(payload, credential) {
+    const rows = Array.isArray(payload) ? payload : payload?.data ?? payload?.models;
+    if (!Array.isArray(rows)) throw Error('服务商未提供模型列表，可手动填写');
+    const clean = text => typeof text === 'string' && text.trim() && text.length <= 128 &&
+      !/[\x00-\x1F\x7F]/.test(text) && ![manual, automatic].includes(text.trim()) &&
+      !(credential.length >= 6 && text.includes(credential)) ? text.trim() : '';
+    const models = new Map();
+    for (const row of rows) {
+      const id = clean(typeof row === 'string' ? row : row?.id ?? row?.model_id);
+      if (!id || models.has(id)) continue;
+      const caps = row.capabilities;
+      const voices = row.voices ?? row.supported_voices ?? row.available_voices ?? caps?.voices;
+      const task = [id, row.type, row.task, row.model_type, ...(Array.isArray(caps) ? caps : [])]
+        .filter(value => typeof value === 'string').join(' ');
+      if (/speech[-_ ]?to[-_ ]?text|transcri|whisper|\basr\b/i.test(task)) continue;
+      if (!/tts|speech|voice[-_ ]?synthesis|语音合成|文本转语音/i.test(task) &&
+          !caps?.tts && !voices?.length && !row.output_modalities?.includes?.('audio')) continue;
+      const names = new Map();
+      if (Array.isArray(voices)) for (const voice of voices) {
+        const value = clean(typeof voice === 'string' ? voice : voice?.id ?? voice?.voice_id ?? voice?.name);
+        if (value) names.set(value, clean(voice.name) || value);
+      }
+      models.set(id, {id, voices:names, optional:row.voice_required === false,
+        style:row.supports_instructions ?? caps?.instructions});
+    }
+    return [...models.values()];
+  }
+  function commonVoices(id) {
+    const base = ['alloy','echo','fable','nova','onyx','shimmer'];
+    if (/^tts-1(-hd)?(-\d+)?$/.test(id)) return base;
+    if (/^gpt-4o-mini-tts(-[\d-]+)?$/.test(id)) return [...base,'ash','ballad','coral','sage','verse','marin','cedar'];
+    return [];
+  }
+  function options(list, entries, prompt, customLabel, preferred) {
+    const placeholder = new Option(prompt, '');
+    placeholder.disabled = true;
+    list.replaceChildren(placeholder);
+    for (const [id,name] of entries) list.add(new Option(name, id));
+    list.add(new Option(customLabel, manual));
+    list.value = entries.has(preferred) ? preferred : '';
+  }
+  function updateControls() {
+    const {url, valid} = connection();
+    const model = modelValue(), entry = currentModel();
+    const noStyle = entry?.style === false || /^tts-1(-hd)?(-\d+)?$/.test(model);
+    key.placeholder = active && active.url === url ? '已设置 · 可更换' : '粘贴你的密钥';
+    discover.disabled = !valid || !!lookup;
+    discover.textContent = lookup ? '获取中…' : catalog.length ? '刷新模型' : '获取模型';
+    modelList.disabled = !valid || !!lookup;
+    voiceList.disabled = modelList.disabled || !model;
+    customModel.hidden = modelList.value !== manual;
+    customVoice.hidden = voiceList.value !== manual;
+    customModel.disabled = modelList.disabled;
+    customVoice.disabled = voiceList.disabled;
+    style.disabled = voiceList.disabled || noStyle;
+    for (const b of presets) {
+      b.disabled = style.disabled;
+      b.setAttribute('aria-pressed', String(!style.disabled && b.dataset.style === style.value));
+    }
+    el('apiStyleHint').textContent = noStyle ? '这个模型只支持选择音色，不能调整描述。' :
+      style.disabled ? '选择语音模型后，可在这里描述声音和读法。' : '音色、情绪和语速写在一起，效果取决于模型。';
+    preview.disabled = apply.disabled = voiceList.disabled || !voiceValue();
+    if (!endpoint.value.trim()) message('请填写语音服务的接口地址和密钥。');
+    else if (!url) message('请填写不含账号、密码或查询参数的 HTTPS 地址。', true);
+    else if (!valid) message('请填写 API Key，不含 Bearer 前缀。');
+    else if (lookup) message('正在读取服务商的模型列表…');
+    else if (!model) message(catalog.length ? `识别到 ${catalog.length} 个语音模型，请选择。` : '点「获取模型」，也可手动填写模型 ID。');
+    else if (!voiceValue()) message('请选择基础音色或填写音色 ID。');
+    else message('试听和逐段播放可能计费，保存不发起请求。');
+  }
+  function showVoices(preferred = '') {
+    const id = modelValue(), entry = currentModel();
+    const voices = new Map(entry?.voices);
+    const fromProvider = voices.size > 0;
+    if (!fromProvider) for (const name of commonVoices(id)) voices.set(name, name);
+    el('voiceSource').textContent = !id ? '' : fromProvider ? '服务商提供' : voices.size ? '模型常用音色' : entry?.optional ? '可用默认音色' : '未提供列表';
+    if (entry?.optional) voices.set(automatic, '模型默认音色');
+    options(voiceList, voices, id ? '请选择音色' : '先选择模型', '手动填写音色 ID', preferred);
+    customVoice.value = '';
+    if (id && !voiceList.value) {
+      if (preferred && !fromProvider) {
+        voiceList.value = manual;
+        customVoice.value = preferred;
+      } else if (entry?.optional) voiceList.value = automatic;
+      else if (!voices.size) voiceList.value = manual;
+      else if (voices.size === 1) voiceList.value = voices.keys().next().value;
+    }
+    updateControls();
+  }
+  function showModels(restore = false) {
+    const choices = new Map(catalog.map(({id}) => [id,id]));
+    options(modelList, choices, choices.size ? '请选择语音模型' : '请先获取模型', '手动填写模型 ID', restore ? saved.model : '');
+    customModel.value = '';
+    if (restore && !modelList.value && saved.model) {
+      modelList.value = manual;
+      customModel.value = saved.model;
+    }
+    showVoices(restore ? saved.voice : '');
+  }
+  function cancelLookup() {
+    lookup?.abort();
+    lookup = null;
+  }
+  discover.onclick = async () => {
+    const {url, credential, valid} = connection();
+    if (!valid || lookup) return;
+    stopPreview();
+    const task = lookup = new AbortController();
+    const timer = setTimeout(() => task.abort(), 15000);
+    updateControls();
+    try {
+      const path = new URL(url);
+      if (!/\/audio\/speech\/?$/.test(path.pathname)) throw Error('此地址无法识别模型列表，请手动填写模型 ID。');
+      path.pathname = path.pathname.replace(/\/audio\/speech\/?$/, '/models');
+      const response = await fetch(path, {method:'GET', headers:{Authorization:'Bearer ' + credential},
+        credentials:'omit', redirect:'error', cache:'no-store', referrerPolicy:'no-referrer', signal:task.signal});
+      if (response.status === 401) throw Error('API Key 无效，请检查密钥。');
+      if (!response.ok) throw Error(`无法读取模型列表（${response.status}），可手动填写。`);
+      const payload = await readBody(response, 2, '服务商返回的模型列表过大，请手动填写。');
+      const result = parseCatalog(JSON.parse(await payload.text()), credential);
+      if (lookup !== task) return;
+      lookup = null;
+      catalog = result;
+      const restore = saved.url === url && result.some(entry => entry.id === saved.model);
+      showModels(restore);
+      if (!result.length) message('没有识别到语音模型，可手动填写模型 ID。');
+    } catch (error) {
+      if (lookup !== task) return;
+      lookup = null;
+      updateControls();
+      message(task.signal.aborted ? '获取超时，请重试或手动填写。' : error instanceof TypeError ?
+        '无法连接，请检查网络或跨域权限，也可手动填写。' : error instanceof SyntaxError ?
+        '未获取到模型列表，可手动填写。' : error.message, true);
+    } finally { clearTimeout(timer); }
+  };
+
+  // Both responses come from user-selected servers. Limit even chunked bodies.
+  async function readBody(response, limitMB, warning) {
+    if (!response.body) throw Error('接口没有返回内容');
+    const stream = response.body.getReader(), chunks = [];
+    let bytes = 0;
+    for (;;) {
+      const {value, done} = await stream.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > limitMB * 1024 * 1024) {
+        stream.cancel().catch(() => {});
+        throw Error(warning);
+      }
+      chunks.push(value);
+    }
+    return new Blob(chunks);
   }
 
   async function synthesize({url, credential, model, voice, instructions}, input, signal) {
@@ -58,7 +211,8 @@ speechAPI = (() => {
     signal.addEventListener('abort', cancel, {once:true});
     const timer = setTimeout(cancel, 90000);
     try {
-      const body = {model, voice, input, response_format:'mp3'};
+      const body = {model, input, response_format:'mp3'};
+      if (voice) body.voice = voice;
       if (instructions) body.instructions = instructions;
       const result = await fetch(url, {
         method:'POST', mode:'cors', credentials:'omit', redirect:'error', cache:'no-store', referrerPolicy:'no-referrer',
@@ -72,23 +226,9 @@ speechAPI = (() => {
       }
       const mime = result.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
       if (!['audio/mpeg','audio/mp3','application/octet-stream'].includes(mime)) throw Error('接口未返回 MP3 音频，请检查地址和模型');
-      // Endpoints are user-provided. Bound memory even for chunked responses
-      // without a Content-Length, and do not keep the provider's headers.
-      if (!result.body) throw Error('接口未返回音频');
-      const stream = result.body.getReader(), chunks = [];
-      let bytes = 0;
-      for (;;) {
-        const {value, done} = await stream.read();
-        if (done) break;
-        bytes += value.byteLength;
-        if (bytes > 12 * 1024 * 1024) {
-          stream.cancel().catch(() => {});
-          throw Error('单段音频超过 12 MB，请检查接口格式');
-        }
-        chunks.push(value);
-      }
-      if (bytes < 800) throw Error('接口返回的音频为空或不完整');
-      return new Blob(chunks, {type:'audio/mpeg'});
+      const data = await readBody(result, 12, '单段音频超过 12 MB，请检查接口格式');
+      if (data.size < 800) throw Error('接口返回的音频为空或不完整');
+      return data.slice(0, data.size, 'audio/mpeg');
     } catch (error) {
       if (controller.signal.aborted) throw Error('语音请求超时，请稍后再试');
       if (error instanceof TypeError) throw Error('连接失败，请检查地址、网络与跨域权限（CORS）');
@@ -168,17 +308,17 @@ speechAPI = (() => {
 
   function open() {
     if (playing) stop();
-    endpoint.value = saved.url;
-    modelId.value = saved.model;
-    voiceId.value = saved.voice;
+    endpoint.value = saved.address || saved.url;
     style.value = saved.instructions;
     key.value = '';
     forget.hidden = !active && saved === defaults;
-    reflect();
+    catalog = active?.catalog || [];
+    showModels(!!active);
     panel.showModal();
     panel.querySelector('.apiFields').scrollTop = 0;
   }
   function clearSession() {
+    cancelLookup();
     active = null;
     key.value = '';
     stopPreview();
@@ -197,23 +337,33 @@ speechAPI = (() => {
   };
   panel.oninput = event => {
     stopPreview();
-    if (event.target === endpoint) key.value = '';
-    reflect();
+    const field = event.target;
+    if (field === endpoint || field === key) {
+      cancelLookup();
+      catalog = [];
+      if (field === endpoint) {
+        key.value = '';
+        style.value = '';
+      }
+      return showModels(false);
+    }
+    if (field === modelList || field === customModel) return showVoices();
+    updateControls();
   };
   el('applyAPI').onclick = () => {
     let settings;
     try { settings = config(); } catch (error) { return message(error.message, true); }
     const {url, model, voice, instructions} = settings;
-    saved = {url, model, voice, instructions};
+    saved = {url, address:endpoint.value.trim(), model, voice, instructions};
     remember(pref, JSON.stringify(saved));
     // Reload always lands on free recordings, not an unconfigured paid source.
     remember('readerModel', '0');
     if (!active || Object.keys(settings).some(k => settings[k] !== active[k])) {
       clearSession();
-      active = {...settings, cache:new Map()};
+      active = {...settings, catalog, cache:new Map()};
       setModel('3');
       selectSound();
-    }
+    } else active.catalog = catalog;
     panel.close();
     closeDrawer();
     revealBars();
@@ -227,7 +377,7 @@ speechAPI = (() => {
   };
   el('openAPI').onclick = open;
   el('closeAPI').onclick = () => panel.close();
-  panel.onclose = () => { key.value = ''; stopPreview(); };
+  panel.onclose = () => { key.value = ''; cancelLookup(); stopPreview(); catalog = []; };
   window.addEventListener('pagehide', () => { panel.close(); resetSound(); });
   function reflectSelection(enabled) {
     if (!enabled) clearSession();
@@ -235,7 +385,11 @@ speechAPI = (() => {
     el('openAPI').querySelector('span').textContent = enabled ? '已启用' : '未启用';
     el('recordingSummary').parentElement.hidden = enabled;
     el('apiSummary').hidden = !enabled;
-    if (enabled) el('apiCurrent').textContent = active.model + ' · ' + active.voice;
+    if (enabled) el('apiCurrent').textContent = active.model + ' · ' + voiceName();
   }
-  return {open, reflectSelection, request, get voice() { return active?.voice; }};
+  function voiceName() {
+    const entry = active.catalog.find(item => item.id === active.model);
+    return entry?.voices.get(active.voice) || active.voice || '默认音色';
+  }
+  return {open, reflectSelection, request, get voice() { return voiceName(); }};
 })();
