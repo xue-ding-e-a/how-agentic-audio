@@ -1,0 +1,175 @@
+// Offline touch regression on a long chapter. No service, audio or API key needed.
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const {chromium} = require(process.env.PLAYWRIGHT_CORE || './tests/node_modules/playwright-core');
+
+async function check(browser, width, height, reduced) {
+  const page = await browser.newPage({viewport:{width,height}, hasTouch:true, isMobile:true,
+    reducedMotion:reduced ? 'reduce' : 'no-preference'});
+  const errors = [];
+  page.setDefaultTimeout(6000);
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route('**/*', route => {
+    if (route.request().url().startsWith('https://reader.test/book-art/')) return route.fulfill({path:path.join(__dirname,'../book-art',path.basename(route.request().url()))});
+    if (route.request().url() === 'https://reader.test/') return route.fulfill({
+      path:path.join(__dirname,'pages/index.html'), contentType:'text/html; charset=utf-8'
+    });
+    errors.push(route.request().url());
+    return route.abort();
+  });
+  await page.addInitScript(() => {
+    localStorage.readerModel = '2';
+    localStorage.howAiAudio = '[6,0,"1"]';
+    Object.defineProperty(window, 'speechSynthesis', {value:{cancel(){}, speak(u){window.spoken = u;}}});
+    window.SpeechSynthesisUtterance = class {constructor(text){this.text = text;}};
+  });
+  await page.goto('https://reader.test/');
+  const session = await page.context().newCDPSession(page);
+  const pages = page.locator('#pages'), drawer = page.locator('#catalogDrawer');
+  const touch = (type,x,y,timestamp) => session.send('Input.dispatchTouchEvent', {
+    type, timestamp, touchPoints:x === undefined ? [] : [{x,y}]
+  });
+  const reader = await pages.boundingBox();
+  assert.ok(await pages.locator('button').count() > 50);
+  const y = reader.y + reader.height / 2;
+  const waitOpen = () => page.waitForFunction(() => {
+    const el = document.querySelector('#catalogDrawer[open]');
+    return el && !el.getAnimations().length && el.getBoundingClientRect().left === 0;
+  });
+  // Explicit input timestamps separate the finger's speed from test-runner load.
+  async function release(opening, distances, pauseMs, expected) {
+    const start = opening ? reader.x + 32 : 245, row = opening ? y : 30;
+    let t = Date.now()/1000;
+    await touch('touchStart', start, row, t);
+    for (const distance of distances) {
+      t += .016;
+      await touch('touchMove', start + (opening ? distance : -distance), row, t);
+    }
+    await touch('touchEnd', undefined, undefined, t + pauseMs/1000);
+    if (expected) await waitOpen();
+    else await drawer.waitFor({state:'hidden'});
+    const shift = await page.locator('.reader').evaluate(el => {
+      const transform = getComputedStyle(el).transform;
+      return transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m41;
+    });
+    const width = await drawer.evaluate(el=>el.offsetWidth);
+    assert.ok(Math.abs(shift - (expected && !reduced ? width*.14 : 0)) < 1);
+    assert.equal(await page.getAttribute('#openCatalog','aria-expanded'),String(expected));
+  }
+  async function drag(opening, cancel) {
+    // Use the drawer header, not the player sliders or a picker.
+    const start = opening ? reader.x + 32 : 220;
+    const row = opening ? y : 30;
+    let t = Date.now()/1000;
+    await touch('touchStart',start,row,t);
+    for (const distance of [30,65,105,145]) {
+      t += distance === 145 ? .055 : .016; // a slower frame before release
+      await touch('touchMove',start + (opening ? distance : -distance),row,t);
+      if (!reduced && distance === 105) {
+        await page.waitForFunction(opening => {
+          const el = document.getElementById('catalogDrawer');
+          const r = el.getBoundingClientRect();
+          return el.open && Math.abs((opening ? r.right : -r.left) - 105) < 2;
+        },opening);
+      }
+    }
+    await touch(cancel ? 'touchCancel' : 'touchEnd', undefined, undefined, t+.010);
+    if (opening !== cancel) await waitOpen();
+    else await drawer.waitFor({state:'hidden'});
+    assert.equal(await drawer.evaluate(el=>el.style.transform),'');
+  }
+  await drag(true,true);
+  await drag(true,false);
+  await drag(false,true);
+  await drag(false,false);
+  await release(true,[10,18,28],100,false); // short pull, held before release
+  await release(true,[10,18,28],8,true);    // same distance, flick
+  await release(false,[12,20,30],8,false);
+  await release(true,[40,95,160,210,175,122],8,false); // reverse in one stroke
+  const playback = page.locator('#playbackDrawer');
+  async function rightGesture(opening, distances, hold, expected) {
+    const x = width - (opening ? 52 : 236), row = opening ? y : 30;
+    let stamp = Date.now()/1000;
+    await touch('touchStart',x,row,stamp);
+    for (const d of distances) {
+      stamp += .016;
+      await touch('touchMove', x + (opening ? -d : d), row, stamp);
+      if (!reduced && d === 105) {
+        await page.waitForFunction(opening => {
+          const r = document.getElementById('playbackDrawer').getBoundingClientRect();
+          return Math.abs((opening ? innerWidth-r.left : r.right-innerWidth)-105)<2;
+        }, opening);
+      }
+    }
+    await touch('touchEnd',undefined,undefined,stamp+hold/1000);
+    if (expected) await page.waitForFunction(()=>{
+      const sheet = document.querySelector('#playbackDrawer[open]');
+      return sheet && !sheet.getAnimations().length && Math.abs(sheet.getBoundingClientRect().right-innerWidth)<1;
+    });
+    else await playback.waitFor({state:'hidden'});
+    assert.equal(await drawer.isVisible(),false);
+    assert.equal(await page.getAttribute('#openPlayback','aria-expanded'),String(expected));
+    const shift = await page.locator('.reader').evaluate(el=>new DOMMatrixReadOnly(getComputedStyle(el).transform==='none' ? undefined : getComputedStyle(el).transform).m41);
+    const w = await playback.evaluate(el=>el.offsetWidth);
+    assert.ok(Math.abs(shift + (expected && !reduced ? w*.14 : 0)) < 1);
+  }
+  await rightGesture(true,[10,18,28],100,false);
+  await rightGesture(true,[10,18,28],8,true);
+  await rightGesture(false,[30,65,105,145],8,false);
+  await rightGesture(true,[40,95,160,210,175,122],8,false);
+  await rightGesture(true,[40,105,200],100,true);
+  await page.touchscreen.tap(12,120);
+  await playback.waitFor({state:'hidden'});
+  await release(true,[40,110,200],100,true);            // over half, held
+  await page.tap('#closeCatalog');
+  await drawer.waitFor({state:'hidden'});
+  await page.tap('#typeSettings');
+  await page.check('#quickSwipe');
+  await page.tap('#closePrefs');
+  await release(true,[9,18,22],100,true);
+  await release(false,[9,18,22],100,false);
+  await release(true,[9,18,22],100,true);
+  await page.keyboard.press('Escape');
+  await drawer.waitFor({state:'hidden'});
+  await rightGesture(true,[9,18,22],100,true);
+  await rightGesture(false,[9,18,22],100,false);
+  assert.equal(await page.evaluate(()=>!!window.spoken), false);
+  await page.tap('#play');
+  await page.waitForFunction(()=>!!window.spoken);
+  const position = () => pages.evaluate(el=>el.scrollTop);
+  for (const down of [true,true,false]) {
+    const before = await position();
+    const sign = down ? 1 : -1;
+    await pages.evaluate(el=>{
+      window.scrollDone = new Promise(done=>el.addEventListener('scrollend',()=>done(true),{once:true}));
+    });
+    await touch('touchStart',130,y+sign*90);
+    for (let i=1;i<=6;i++) await touch('touchMove',130+i*2,y+sign*(90-30*i));
+    await touch('touchEnd');
+    await page.waitForFunction(()=>window.scrollDone);
+    assert.ok(((await position())-before)*sign > 0);
+    assert.equal(await drawer.isVisible(),false);
+  }
+  // Check automatic continuation against the real pan, then explicitly rejoin.
+  await pages.evaluate(el=>{el.scrollTop=el.scrollHeight/2;});
+  const before = await position();
+  await page.evaluate(()=>window.spoken.onend());
+  assert.equal(await page.inputValue('#scrubber'),'1');
+  assert.equal(await position(),before);
+  await page.tap('#locate');
+  await page.waitForFunction(y=>document.querySelector('#pages').scrollTop < y,before);
+  assert.ok(await position() < before);
+  assert.deepEqual(errors, []);
+  await page.close();
+  console.log(`OK ${width}x${height} ${reduced ? 'reduced' : 'animated'}: both drawers, flick, hold, reverse, cancel, tap, scroll, follow`);
+}
+
+(async () => {
+  const browser = await chromium.launch({channel:process.env.PLAYWRIGHT_CORE ? undefined : 'chrome',
+    args:['--mute-audio','--disable-dev-shm-usage']});
+  try {
+    await check(browser,360,770,false);
+    await check(browser,740,360,false);
+    await check(browser,390,844,true);
+  } finally { await browser.close(); }
+})();

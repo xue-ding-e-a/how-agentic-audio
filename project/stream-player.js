@@ -1,22 +1,243 @@
-const model=el('model'),published=['0-0-0.mp3','0-0-1.mp3','1-0-0.mp3'];
-model.value=['1','2'].includes(localStorage.readerModel)?localStorage.readerModel:'0';model.onchange=()=>{localStorage.readerModel=model.value;go(c,p,playing)};
-let buf='',prepared='',activePath='',generation=0;
-function ui(msg){play.textContent=playing?'Ⅱ 暂停':finished?'▶ 重听':'▶ 播放';status.textContent=msg||(model.value==='2'?'浏览器中文朗读':'AI 实时生成 · 优先使用缓存')}
-function stop(){token++;audio.pause();window.speechSynthesis?.cancel();playing=false;ui('已暂停')}
-function go(i,j,start=playing){stop();generation++;activePath=loaded='';finished=false;if(i!==c){c=i;draw()}p=j;mark();if(start)run();else ui()}
-function name(path){return path.slice(5).split('/').join('-')+'.mp3'}
-async function request(path){let sample=published.includes(name(path)),r;try{r=await fetch(sample?'./'+name(path):'http://127.0.0.1:17629'+path,sample?{}:{method:'POST',headers:{'X-Reader':'how-agentic'},targetAddressSpace:'loopback'})}catch{throw Error(sample?'音频下载失败':'请启动电脑上的 Listen.cmd，或选浏览器朗读')}
-if(!r.ok)throw Error(r.status===429?'请求较多，请稍后重试':'合成失败，请点击播放重试');return r}
-function once(obj,event){return new Promise((ok,no)=>{obj.addEventListener(event,ok,{once:true});obj.addEventListener('error',()=>no(Error('音频解码失败')),{once:true})})}
-function attach(src){if(buf)URL.revokeObjectURL(buf);audio.src=buf=URL.createObjectURL(src);audio.playbackRate=+rate.value}
-async function begin(path,g){if(g!==generation||!playing)return;audio.onended=()=>{if(g===generation&&playing)step(1)};audio.playbackRate=+rate.value;await audio.play()}
-async function loadAudio(path,g){let r=await request(path);if(g!==generation)return;let live=r.headers.get('X-Cache')==='MISS';
-if(live&&window.MediaSource?.isTypeSupported('audio/mpeg')&&r.body){let ms=new MediaSource(),opened=once(ms,'sourceopen');attach(ms);await opened;if(g!==generation)return;let sb=ms.addSourceBuffer('audio/mpeg'),reader=r.body.getReader(),started=false;
-while(true){let {done,value}=await reader.read();if(g!==generation)return;if(done)break;let ready=once(sb,'updateend');sb.appendBuffer(value);await ready;if(!started&&sb.buffered.length&&sb.buffered.end(0)>.35){started=true;loaded=path;if(playing){ui('正在朗读 · 实时生成中');begin(path,g).catch(e=>fail(e,g))}}}
-if(g!==generation)return;ms.endOfStream();if(!started){loaded=path;await begin(path,g)}if(playing)ui('正在朗读 · 已缓存');return}
-let data=await r.blob();if(g!==generation)return;attach(data);loaded=path;await begin(path,g);if(g===generation&&playing)ui(live?'正在朗读 · 已缓存':'正在朗读 · 已命中缓存')}
-function fail(e,g){if(g!==generation||e.name==='AbortError')return;stop();if(e.name!=='NotAllowedError'){loaded='';activePath=''}ui(e.name==='NotAllowedError'?'请再点一次播放':e.message.slice(0,38))}
-async function run(){if(finished)return go(0,0,true);let t=++token;playing=true;ui('正在读取缓存或合成…');let path='/tts/'+model.value+'/'+c+'/'+p;
-if(model.value==='2'){if(!window.speechSynthesis){stop();return ui('浏览器不支持朗读')}utter=new SpeechSynthesisUtterance(book[c].parts[p].s);utter.lang='zh-CN';utter.rate=+rate.value;utter.onend=()=>{if(t===token)step(1)};utter.onerror=()=>{if(t===token){stop();ui('请检查中文语音')}};speechSynthesis.speak(utter);ui('浏览器正在朗读');return}
-if(loaded===path){ui('正在朗读');let g=generation;return begin(path,g).catch(e=>fail(e,g))}if(activePath===path)return;activePath=path;let g=++generation;try{await loadAudio(path,g)}catch(e){fail(e,g)}}
-audio.ontimeupdate=()=>{if(!playing||!loaded||!Number.isFinite(audio.duration)||audio.currentTime<6||audio.duration-audio.currentTime>25*audio.playbackRate||p+1>=book[c].parts.length)return;let path='/tts/'+model.value+'/'+c+'/'+(p+1);if(prepared===path||published.includes(name(path)))return;prepared=path;request(path).then(r=>r.arrayBuffer()).catch(()=>{})};
+let objectURL, load, primed, resumeAt = 0;
+const media = navigator.mediaSession;
+const playLabel = el('playLabel');
+function ui(msg, phase) {
+  const label = playing ? '暂停' : finished ? '重听' : '播放';
+  playLabel.textContent = label;
+  play.setAttribute('aria-label', label);
+  play.dataset.state = phase || 'idle';
+  renderStatus(msg, phase);
+  refreshDock(msg, phase);
+}
+function mediaState(state) {
+  if (!media) return;
+  try {
+    media.playbackState = state;
+    if (state === 'playing' && window.MediaMetadata) {
+      media.metadata = new MediaMetadata({title:book[c].title, artist:voice.textContent,
+        album:`How-Agentic · 第 ${p + 1} 段`});
+    }
+  } catch {}
+}
+function stop() {
+  playing = false;
+  token++;
+  if (typeof stopCue === 'function') stopCue();
+  if (load && !load.complete) {
+    if (load.started) resumeAt = audio.currentTime;
+    load.abort();
+    load = null;
+  }
+  audio.pause();
+  window.speechSynthesis?.cancel();
+  mediaState('paused');
+  ui('', finished ? 'finished' : 'paused');
+}
+function go(i, j, start = playing, follow = true, offset = 0) {
+  stop();
+  load?.abort();
+  load = null;
+  resumeAt = 0;
+  if (primed?.index !== starts[i] + j || primed?.s !== selection) primed = null;
+  finished = false;
+  if (i !== c) { c = i; draw(); }
+  p = j;
+  if (typeof resetCue === 'function') resetCue();
+  mark(follow, offset);
+  if (start) run(); else ui();
+}
+function selectSound(voiceId) {
+  const start = playing;
+  stop();
+  chooseVoice(voiceId);
+  go(c, p, start, true, startOffset());
+}
+model.onchange = () => { remember('readerModel', model.value); selectSound(); };
+voice.onchange = () => { remember('readerVoice:' + model.value, voice.value); selectSound(voice.value); };
+chooseVoice();
+
+// Only move a *completed* recording from disk into memory, never start a second
+// paid lookahead here. Keep one shared audio element for Android media controls.
+function primeNext() {
+  const index = current() + 1, s = selection;
+  if (!playing || !s.ready.has(index) || (primed?.index === index && primed.s === s)) return;
+  const item = {index, s};
+  primed = item;
+  item.result = (async () => {
+    const file = sampleName(s, index);
+    if (file) return checked(await fetch('./' + file));
+    if (relayClient) return relayClient.cached(s, index);
+    return localRequest('cached', s, index, AbortSignal.timeout(12000));
+  })().then(r => r?.ok ? r.blob() : null).catch(() => null);
+}
+function once(obj, name, signal) {
+  return new Promise((resolve, reject) => {
+    const finish = event => {
+      obj.removeEventListener(name, finish);
+      obj.removeEventListener('error', finish);
+      signal.removeEventListener('abort', finish);
+      if (event.type === name) resolve(); else reject(serviceError(502));
+    };
+    obj.addEventListener(name, finish);
+    obj.addEventListener('error', finish);
+    signal.addEventListener('abort', finish, {once:true});
+  });
+}
+function attach(source) {
+  if (objectURL) URL.revokeObjectURL(objectURL);
+  audio.playsInline = true;
+  audio.src = objectURL = URL.createObjectURL(source);
+  audio.playbackRate = +rate.value;
+}
+async function begin(job) {
+  if (job !== load || !playing) return;
+  audio.playbackRate = +rate.value;
+  if ((resumeAt > 0 || job.seekCue) && job.complete) {
+    if (!audio.readyState) await once(audio, 'loadedmetadata', job.signal);
+    if (job.seekCue) await job.analysis;
+    if (job !== load || !playing) return;
+    if (job.seekCue) {
+      seekToCue(job.seekCue);
+      job.seekCue = 0;
+    } else if (resumeAt < audio.duration) audio.currentTime = resumeAt;
+    resumeAt = 0;
+  }
+  job.started = true;
+  await audio.play();
+  if (job !== load || !playing) return;
+  ui('', 'playing');
+  mediaState('playing');
+  primeNext();
+}
+async function loadAudio(job, s, index) {
+  const {signal} = job;
+  if (!s.ready.has(index)) {
+    job.transfer = newTransfer(index);
+    paintTransfer();
+  }
+  const warm = primed?.s === s && primed.index === index ? primed.result : null;
+  primed = null;
+  const blob = await warm;
+  if (signal.aborted) return;
+  const response = blob?.size >= 800 ? new Response(blob) : await requestAudio(s, index, signal);
+  if (signal.aborted) return;
+  const r = measureAudio(response, job.transfer);
+  const live = r.headers.get('X-Cache') === 'MISS';
+  // A live stream does not know its duration yet. For a mid-track jump, wait
+  // for this same response to finish rather than playing the wrong paragraph.
+  const stream = live && !resumeAt && !job.seekCue && !job.useBlob && r.body && window.MediaSource?.isTypeSupported('audio/mpeg');
+  if (stream) {
+    const ms = new MediaSource(), opened = once(ms, 'sourceopen', signal);
+    attach(ms);
+    await opened;
+    if (signal.aborted) return;
+    const sb = ms.addSourceBuffer('audio/mpeg'), reader = r.body.getReader();
+    while (!signal.aborted) {
+      const {done, value} = await reader.read();
+      if (signal.aborted) return;
+      if (done) break;
+      sb.appendBuffer(value);
+      await once(sb, 'updateend', signal);
+      if (!job.started && !job.seekCue && sb.buffered.length && sb.buffered.end(0) > .35) await begin(job);
+    }
+    if (signal.aborted) return;
+    ms.endOfStream();
+  } else {
+    const data = await r.blob();
+    if (signal.aborted) return;
+    if (data.size < 800) throw serviceError(502);
+    attach(data);
+    job.analysis = analyzeCues(data);
+  }
+  job.complete = true;
+  job.transfer = null;
+  updateTimeline();
+  paintTransfer();
+  if (!relayClient || sampleName(s, index)) updateReady(s, [index]);
+  if (!job.started) await begin(job);
+}
+function fail(error) {
+  const denied = error.name === 'NotAllowedError';
+  stop();
+  if (!denied) { load?.abort(); load = null; }
+  const network = recorded ? '请检查网络或切换系统朗读' : '请检查本机服务与网络';
+  ui(denied ? '请再点一次播放' : error instanceof TypeError ? network : error.message.slice(0, 42), 'error');
+  if (error.needsSettings) relayClient?.settings(true);
+}
+async function run() {
+  if (playing) return;
+  if (finished) return go(0, 0, true);
+  unlockVolume();
+  const s = selection, index = current(), t = ++token;
+  playing = true;
+  const loading = recorded ? '正在加载录音' : s.ready.has(index) ? '正在读取缓存' : '本段生成中';
+  ui(loading, 'busy');
+  if (s.model === 2) {
+    if (!window.speechSynthesis) return fail(Error('浏览器不支持朗读'));
+    utter = new SpeechSynthesisUtterance(book[c].parts[p].s.slice(startOffset()));
+    utter.lang = 'zh-CN'; utter.rate = +rate.value;
+    utter.onend = () => { if (t === token) step(1, true); };
+    utter.onerror = () => { if (t === token) fail(Error('请检查中文语音')); };
+    if (typeof trackSpeech === 'function') trackSpeech(utter, t);
+    speechSynthesis.speak(utter);
+    ui('', 'playing');
+    return;
+  }
+  if (load?.complete && !audio.ended) {
+    try { await begin(load); } catch (error) { if (t === token) fail(error); }
+    return;
+  }
+  const job = load = new AbortController();
+  job.seekCue = resumeAt ? 0 : cueBlock.start;
+  for (let attempt = 0; t === token; attempt++) {
+    try {
+      if (attempt) ui(loading, 'busy');
+      await loadAudio(job, s, index);
+      return;
+    } catch (error) {
+      if (job.signal.aborted || t !== token) return;
+      job.transfer = null;
+      if (attempt >= 4 || !(retryable(error) || error.name === 'NotSupportedError')) return fail(error);
+      if (job.started) resumeAt = audio.currentTime;
+      job.started = false;
+      job.complete = false;
+      job.useBlob = true;
+      audio.pause();
+      ui(`${error.code === 429 ? '限流等待' : '连接中断'} · 重试 ${attempt + 1}/4`, 'retry');
+      await waitForRetry(Math.max(error.wait || 0, 1500 * 2 ** attempt), job.signal);
+    }
+  }
+}
+audio.onended = () => { if (playing && load?.complete && audio.ended) step(1, true); };
+// Also handle the native pause button, headphone controls and audio focus loss.
+audio.onpause = () => {
+  if (playing && audio.paused && !audio.ended && load?.started && !audio.error) stop();
+};
+audio.onplay = () => { if (!playing && load?.complete && !audio.paused) run(); };
+audio.onerror = () => { if (playing && load?.complete && audio.error) fail(Error('音频解码失败，请重试')); };
+if (media) {
+  const actions = { play:run, pause:stop, stop, previoustrack:() => step(-1), nexttrack:() => step(1) };
+  for (const [name, handler] of Object.entries(actions)) {
+    try { media.setActionHandler(name, handler); } catch {}
+  }
+}
+window.addEventListener('pagehide', () => {
+  pageActive = false;
+  stopQueue();
+  stop();
+});
+window.addEventListener('pageshow', () => {
+  if (pageActive) return;
+  pageActive = true;
+  startQueue();
+});
+window.addEventListener('offline', () => {
+  stopQueue();
+  if (autoCache.checked && selection.model !== 2 && selection.ready.size < tracks.length) queueStatus('等待联网', 'retry');
+});
+window.addEventListener('online', () => startQueue());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  startQueue();
+  if (playing && !audio.paused && engine?.state === 'suspended') unlockVolume();
+});

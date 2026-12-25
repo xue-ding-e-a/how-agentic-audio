@@ -1,0 +1,269 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#d4e2da"><title>远山听书 · How Agentic</title><link rel="icon" href="data:,"><style>
+input{display:block;width:100%;margin:0;accent-color:#176654;padding:0}
+/* Shared native dialogs. */
+dialog{
+  width:min(92vw,400px);max-height:85dvh;padding:20px 24px;border:var(--rim);border-radius:24px;
+  background:var(--paper);color:var(--ink);box-shadow:var(--sheen),0 24px 80px #0a302c33;
+}
+dialog::backdrop{background:#0a302c5c}
+dialog h2{margin:0 auto 0 0;font-size:20px}
+dialog p{font-size:14px;line-height:1.7;color:#485e55}
+dialog button{min-height:44px;min-width:44px;color:#175a4c}
+#closeInfo,#closeVolume{font-size:24px;margin-right:-10px}
+#volumePanel output{color:var(--green);font-weight:bold;font-size:20px;font-variant-numeric:tabular-nums}
+#volumeHint{margin:12px 0 0}
+#volume{height:44px;margin:8px 0 0;touch-action:pan-y}
+.levels{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;font-size:13px;background:#175a4c0d;border-radius:15px;padding:3px}
+.levels [aria-pressed=true]{font-weight:650;background:var(--paper);box-shadow:0 1px 5px #143e3321}
+.levels button:disabled{opacity:.5;cursor:not-allowed}
+#bookInfo a{display:flex;align-items:center;min-height:44px;border-top:1px solid var(--hairline);font-weight:600;font-size:15px}
+#closeVolume,#closeInfo{display:grid;place-items:center;width:44px;height:44px;flex:none;color:#175a4c;padding:0;border-radius:50%}
+#openVolume[data-muted=true] .waves,#openVolume:not([data-muted=true]) .silence{display:none}
+@media(hover:hover){
+  a:hover{text-decoration:underline;text-underline-offset:3px}
+  dialog button:not(.on):hover{background-color:#80c5ab30}
+}
+@media(prefers-reduced-motion:no-preference){button{transition:background-color .16s,transform .16s}}
+/* generation meter */
+/* end generation meter */
+
+/* reader motion */
+/* end reader motion */
+/* voice picker */
+/* end voice picker */
+__READER_STYLE__
+__DRAWER_STYLE__
+</style><main>
+__READER_VIEW__
+<!-- catalog:start -->
+  <h3 id="catalogSummary"></h3>
+  <nav id="chapters" aria-label="章节目录"></nav>
+  <footer>Datawhale · How-Agentic<br>中文图文版 · CC BY-NC-SA 4.0</footer>
+<!-- catalog:end -->
+<!-- playback:start -->
+<!-- voice picker -->
+<!-- end voice picker -->
+  <section class="settingCard audioOptions" aria-label="声音调节">
+    <label class="settingRow" for="rate">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18a10 10 0 1 1 16 0M12 14l5-6M5 12h1m12 0h1M12 5v1"/><circle cx="12" cy="14" r="1.2"/></svg>
+      朗读语速<button type="button" id="rate" aria-label="语速" value="1"></button>
+    </label>
+    <button id="openVolume" class="settingRow" aria-label="播放音量" aria-haspopup="dialog" aria-controls="volumePanel">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 9h4l5-4v14l-5-4H3z"/>
+        <path class="waves" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>
+        <path class="silence" d="m16 9 6 6m0-6-6 6"/>
+      </svg>
+      播放音量<span id="volumeSummary"></span>
+      <svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+    </button>
+    <!-- cloud settings -->
+  </section>
+  <!-- recording summary -->
+  <section class="settingCard cacheOptions" aria-labelledby="cacheTitle">
+    <div id="generationMeter" hidden>
+      <div class="generationRow">
+        <h3 id="cacheTitle" class="serif">音频缓存</h3>
+        <span id="generationBytes" hidden></span>
+      </div>
+      <div class="generationRow">
+        <span id="generationLabel" aria-hidden="true"></span>
+        <span id="generationPart"></span>
+      </div>
+      <span id="generationTrack"><progress id="generationProgress" aria-label="音频生成进度" aria-describedby="generationPart"></progress></span>
+    </div>
+    <div id="cacheInfo" role="group" aria-label="当前音色缓存进度">
+      <span>本章 <b id="chapterPercent">—</b></span>
+      <span>全书 <b id="bookPercent">—</b></span>
+    </div>
+    <label class="settingRow" for="autoCache">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+      自动缓存全书<input type="checkbox" id="autoCache" aria-describedby="cacheNote" checked>
+    </label>
+    <small id="cacheNote">AI 按调用计费，暂停时也会生成</small>
+  </section>
+  <button id="more" class="settingCard settingRow" aria-haspopup="dialog" aria-controls="bookInfo">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-3-2-6-2-10-1v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1Zm0 0v14"/></svg>
+    听书说明与来源<svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+  </button>
+<!-- playback:end -->
+<div id="drawerShade" aria-hidden="true"></div>
+<dialog id="volumePanel" aria-labelledby="volumeTitle">
+  <div class="row"><h2 id="volumeTitle">播放音量</h2><output id="volumeValue" for="volume">100%</output><button id="closeVolume" aria-label="关闭音量设置">×</button></div>
+  <div id="volumeControls">
+    <input type="range" id="volume" min="0" max="100" value="100" aria-label="播放音量" aria-describedby="volumeHint">
+    <div class="levels"><button data-level="0">静音</button><button data-level="25">原声</button><button data-level="50">2 倍</button><button data-level="100">4 倍</button></div>
+  </div>
+  <p id="volumeHint">25% 为原声，50% 为 2 倍增益，100% 为 4 倍增益。戴耳机时请先调低系统音量。</p>
+</dialog>
+<dialog id="bookInfo" aria-labelledby="aboutTitle">
+  <div class="row"><h2 id="aboutTitle">听书说明</h2><button id="closeInfo" aria-label="关闭说明">×</button></div>
+  <p>在正文上右划打开目录，左划打开听书设置。也可以点左上角菜单或右上角的调节按钮。反向划或轻点侧栏外即可收起。拖住再松手时，侧栏超过一半就展开。</p>
+  <label class="swipeOption"><input type="checkbox" id="shortSwipe">短划优先（慢划一小段也能开合）</label>
+  <p>双击正文、标题、列表项或表格中的文字，从点中的小句开始听读。单击不跳转。遇到链接，可双击该段的空白处。AI 录音中的小句起点为估算值。</p>
+  <p>底栏显示段号时可拖动跳段；整段音频就绪后可按时间拖动或快进、后退 10 秒。段内高亮只在逗号（，）和句号（。）处切换。点底栏的定位按钮可回到当前小句。</p>
+  <!-- generation:start -->
+  <p>开启「自动缓存全书」后，密钥、网络和存储可用时就会从当前段生成到书末，再补齐前面缺的段落。未播放或暂停时也会按调用计费，建议使用限额密钥。</p>
+  <p>关闭开关可停止自动生成，播放未缓存的段落仍会计费。切换音色会改为缓存新音色。已发出的请求可能仍会计费并保存。</p>
+  <p>本章和全书按当前模型与音色已备好的段落占比统计，含预置样本。切回原音色可复用缓存。系统朗读不生成缓存。</p>
+  <p>加载速率按最近一秒收到的音频计算。进度条显示正在生成的章节进度；已知音频大小时会显示本段加载百分比，大小未知时用圆点提示正在加载，整段完成后推进。自动缓存会跳过已缓存的章节，不改变播放位置。</p>
+  <p>息屏收听建议用 Chrome 打开本机页，允许浏览器和本机服务在后台活动。请勿关闭标签页或停止服务。</p>
+  <!-- generation:end -->
+  <p>本书来自 Datawhale《How-Agentic》。阅读时保留原书排版，点图片可放大，代码、公式和表格可左右滑动。朗读跳过代码块、独立公式、图片及图注、短片、引文编号和参考文献。</p>
+  <a id="original" target="_blank" rel="noreferrer">查看本章原文 ↗</a>
+  <a href="https://github.com/datawhalechina/how-agentic" target="_blank" rel="noreferrer">Datawhale · GitHub ↗</a>
+  <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer">CC BY-NC-SA 4.0 ↗</a>
+</dialog>
+</main><script type="module">
+const $=s=>document.querySelector(s), el=id=>$('#'+id), pages=el('pages'),rate=el('rate'),play=el('play'),status=el('status'),audio=new Audio();
+const online=location.protocol!=='file:', book=__BOOK__;
+let c=0,p=0,playing=false,token=0,loaded='',speech=!online,utter,finished=false,initialOffset=0;
+try{[c,p,rate.value,initialOffset=0]=JSON.parse(localStorage.howAiAudio)}catch{}
+const catalog=el('chapters'), playbackDrawer=el('playbackDrawer');
+el('catalogSummary').textContent = `全书 ${book.length} 篇　·　${book.reduce((n,ch)=>n+ch.parts.length,0)} 段`;
+book.forEach(({title,id,parts},i)=>{
+  const button=document.createElement('button'), number=document.createElement('span');
+  number.className='num';
+  number.textContent=id.startsWith('chapter')?id.slice(7):id==='preface'?'序':'导';
+  number.setAttribute('aria-hidden','true');
+  button.setAttribute('aria-label',title);
+  const track=document.createElement('span'), detail=document.createElement('small');
+  track.className='track';
+  track.append(title.replace(/^第 \d+ 章 /,''),detail);
+  detail.textContent=`${id==='part02'?'下篇导读':id==='preface'?'序言':i<5?'上篇':'下篇'}　·　${parts.length} 段`;
+  button.append(number,track);
+  button.onclick=()=>{
+    closeDrawer();
+    go(i,0);
+  };
+  catalog.append(button);
+});
+function syncCatalog(){
+  const previous=catalog.querySelector('.on'), active=catalog.children[c];
+  previous?.classList.remove('on');
+  previous?.removeAttribute('aria-current');
+  active.classList.add('on');
+  active.setAttribute('aria-current','true');
+}
+// motion:start
+// motion:end
+// cues:start
+// cues:end
+function savePosition(){
+  remember('howAiAudio',JSON.stringify([c,p,rate.value,startOffset()]));
+}
+function mark(follow = true, offset = 0){
+  paintCache();
+  updateTimeline();
+  paintVolume();
+  markCue(follow, offset);
+  savePosition();
+}
+const volume=el('volume'), volumePanel=el('volumePanel'), volumeButton=el('openVolume');
+const AudioEngine=window.AudioContext||window.webkitAudioContext;
+const boostHint=el('volumeHint').textContent;
+const unityLevel=25, maxGain=100/unityLevel;
+let engine, gainNode, canBoost=!!AudioEngine;
+try{
+  const saved=localStorage.getItem('readerVolume');
+  if(saved!==null && /^(100|[1-9]?\d)$/.test(saved))volume.value=saved;
+}catch{}
+
+function paintVolume(){
+  const systemVoice=model.value==='2';
+  const label=volume.value+'%';
+  volumeButton.dataset.muted=String(!systemVoice && volume.value==='0');
+  volumeButton.setAttribute('aria-label',systemVoice?'系统朗读音量':'播放音量 '+label);
+  el('volumeSummary').textContent=el('volumeValue').textContent=systemVoice?'系统':label;
+  el('volumeControls').hidden=systemVoice;
+  volume.setAttribute('aria-valuetext',label);
+  for(const button of volumePanel.querySelectorAll('[data-level]')){
+    button.disabled=Number(button.dataset.level)>Number(volume.max);
+    button.setAttribute('aria-pressed',String(button.dataset.level===volume.value));
+  }
+  el('volumeHint').textContent=systemVoice?'浏览器中文朗读使用系统音量，请用手机音量键调节。':
+    canBoost?boostHint:`此浏览器无法放大音频，最高可调至原音量（${unityLevel}%）。`;
+}
+
+// Keep the WaveShaper input normalized. Apply the boost inside its curve
+// so peaks above 90% round off smoothly instead of clipping at the input.
+function createBoostGraph(context){
+  const gain=context.createGain(), limiter=context.createWaveShaper();
+  const curve=new Float32Array(8193);
+  for(let i=0;i<curve.length;i++){
+    const x=maxGain*(2*i/(curve.length-1)-1);
+    curve[i]=Math.abs(x)<=.9?x:Math.sign(x)*(.9+.1*Math.tanh((Math.abs(x)-.9)*10));
+  }
+  limiter.curve=curve;
+  gain.gain.value=Number(volume.value)/100;
+  gain.connect(limiter).connect(context.destination);
+  context.createMediaElementSource(audio).connect(gain);
+  return gain;
+}
+
+function applyVolume(){
+  const level=Number(volume.value);
+  audio.muted=level===0;
+  audio.volume=gainNode?1:Math.min(1,level/unityLevel);
+  if(gainNode)gainNode.gain.setTargetAtTime(level/100,engine.currentTime,.012);
+}
+
+// Link the shared MP3 element once, only after a user requests amplification.
+// At or below unity the native volume control is enough.
+function unlockVolume(){
+  if(model.value==='2')return;
+  if(!engine && canBoost && Number(volume.value)>unityLevel){
+    let context;
+    try{
+      context=new AudioEngine();
+      gainNode=createBoostGraph(context);
+      engine=context;
+    }catch{
+      context?.close().catch(()=>{});
+      canBoost=false;
+      volume.max=volume.value=String(unityLevel);
+      paintVolume();
+    }
+    applyVolume();
+  }
+  if(engine && engine.state!=='running')engine.resume().catch(()=>ui('请再点一次播放以开启声音'));
+}
+if(!canBoost)volume.max=String(unityLevel);
+applyVolume();
+volumeButton.onclick=()=>{paintVolume();volumePanel.showModal()};
+el('closeVolume').onclick=()=>volumePanel.close();
+volume.oninput=()=>{
+  unlockVolume();applyVolume();paintVolume();
+  try{localStorage.setItem('readerVolume',volume.value)}catch{}
+};
+for(const button of volumePanel.querySelectorAll('[data-level]')){
+  button.onclick=()=>{volume.value=button.dataset.level;volume.oninput()};
+}
+const about=el('bookInfo');
+el('more').onclick=()=>about.showModal();
+el('closeInfo').onclick=()=>about.close();
+__READER_CONTROLS__
+// player:start
+// player:end
+function step(d, automatic = false){
+  const j = p + d;
+  if (j < 0) return c ? go(c-1, book[c-1].parts.length-1) : go(0,0);
+  // Manual navigation resumes following. Auto-advance respects browsing in this chapter.
+  if (j < book[c].parts.length) return go(c, j, playing, !automatic || followCue);
+  if (c+1 < book.length) return go(c+1, 0);
+  finished = true;
+  stop();
+}
+play.onclick = () => playing ? stop() : run();
+rate.onchange = () => {
+  audio.playbackRate = +rate.value;
+  el('speed').textContent = rate.value + '×';
+  savePosition();
+  if (model.value === '2' && playing) go(c,p,true,followCue,startOffset());
+  else updateTimeline();
+};
+document.onkeydown = e => {
+  if(e.code === 'Space' && e.target === document.body){e.preventDefault();play.click()}
+};
+draw();mark(true,initialOffset);ui();
+</script></html>

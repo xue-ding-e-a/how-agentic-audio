@@ -6,9 +6,23 @@
   },
   "scripts": {
     "start": "node live.cjs",
+    "start:phone": "node live.cjs --phone",
+    "test:phone": "node --test test-phone.cjs test-listening.cjs",
+    "test:player": "node test-player.cjs",
+    "test:jump": "node test-paragraph-jump.cjs",
+    "test:book": "node test-book.cjs",
+    "test:book:browser": "node test-book-browser.cjs",
+    "build:live": "node build-live.cjs",
+    "build:pages": "node build-recorded.cjs",
+    "test:recorded": "node test-recorded.cjs",
     "preview:mobile": "node make-mobile.cjs http://127.0.0.1:18920",
     "build:mobile": "node make-mobile.cjs",
     "test:mobile": "npm run preview:mobile && node test-mobile.cjs",
     "test:pages": "node pages-test.cjs"
+  },
+  "devDependencies": {
+    "image-size": "2.0.2",
+    "jsdom": "26.1.0",
+    "markdown-it": "14.4.0"
   }
 }

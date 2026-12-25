@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" role="img" aria-label="远山听书">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#f7edcf"/><stop offset="1" stop-color="#a5c2ad"/>
+    </linearGradient>
+    <clipPath id="disc"><circle cx="60" cy="60" r="57"/></clipPath>
+  </defs>
+  <g clip-path="url(#disc)">
+    <path fill="url(#sky)" d="M0 0h120v120H0z"/>
+    <circle cx="79" cy="37" r="13" fill="#fffcda"/>
+    <path fill="#95b7a5" d="M0 73 21 55 33 59 51 38 76 65 100 48 120 63v57H0Z"/>
+    <path fill="#508775" d="m0 53 22 9 10 9 14-6 21 7 27-14 26-2v64H0Z"/>
+    <path fill="#194d43" d="M0 65q35 0 58 15 37-19 62-12v52H0Z"/>
+    <path stroke="#fff5dc" stroke-linecap="round" stroke-width="2.6" d="M37 84q5-7 11.5 0t11.5 0 11.5 0 11.5 0M37 91q5-7 11.5 0t11.5 0 11.5 0 11.5 0M37 98q5-7 11.5 0t11.5 0 11.5 0 11.5 0"/>
+  </g>
+</svg>

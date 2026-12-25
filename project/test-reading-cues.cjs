@@ -1,0 +1,244 @@
+// node --test test-reading-cues.cjs. Set PLAYWRIGHT_CORE to run the browser tests
+// with a local Chromium build instead of the project's Chrome installation.
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const pick = require('./tests/pick.cjs');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const read = name => fs.readFileSync(path.join(__dirname,name), 'utf8');
+const html = read('pages/index.html');
+const source = read('reading-cues.js').trimEnd();
+const api = { pages:{addEventListener(){}}, audio:{addEventListener(){}}, document:{addEventListener(){}} };
+vm.runInNewContext(source, api);
+
+test('仅在逗号和句号处分隔，保留原文、引号和朗读偏移', () => {
+  const pieces = ['她问：“第 1.2 节，','3.14 和 1,000 吗？！”好的……\nAI test, 12:30 见。', '他说：“甲、乙；丙。”\n','下一句'];
+  const split = s => Array.from(api.splitCues(s), cue => cue.text);
+  assert.deepEqual(split(pieces.join('')), pieces);
+  const unbroken = '甲、乙：丙；丁？戊！己……庚——辛\nA. B, C! D? E; F: G';
+  assert.deepEqual(split(unbroken), [unbroken]);
+  assert.deepEqual(split('先理解目标，规划步骤、调用工具、观察反馈。结束'), ['先理解目标，','规划步骤、调用工具、观察反馈。','结束']);
+  const book = JSON.parse(html.split(' book=')[1].split(';\nlet c=')[0]);
+  for (const {parts} of book) for (const {s} of parts) {
+    let start = 0;
+    for (const cue of api.splitCues(s)) {
+      assert.equal(cue.offset, start);
+      assert.match(cue.text, /[\p{L}\p{N}\p{S}]/u);
+      start += cue.text.length;
+      assert.equal(cue.text, s.slice(cue.offset,start));
+      if (start < s.length) assert.match(cue.text, /[，。][”’」』》】）)\]"']*\s*$/u);
+    }
+    assert.equal(start,s.length);
+  }
+  assert.ok(html.includes('// cues:start\n' + source + '\n// cues:end'));
+});
+
+test('实测停顿优先；无停顿时仍按时间单调前进', () => {
+  const cues = api.splitCues('一二三，四五六，七八九。');
+  const audio = new Float32Array(3000).fill(.4);
+  audio.fill(0,720,1190).fill(0,1740,2110);
+  const times = api.cueTimings(cues,audio,1000);
+  assert.equal(times.length, 3);
+  assert.equal(times[0],0);
+  assert.ok(times[1] > .37 && times[1] < .4 && times[2] > .68 && times[2] < .71);
+  const fallback = api.cueTimings(cues,audio.fill(.4),1000);
+  assert.equal(fallback[1], cues[1].units / cues.at(-1).end);
+});
+
+test('实时流不拿缓冲长度当总长，暂停时冻结，结束后按实际进度校准', () => {
+  const env = { ...api, audio:{addEventListener(){},currentTime:1,duration:1.1},
+    playing:true, load:{started:true,complete:false}, model:{value:'0'} };
+  vm.runInNewContext(source + `\ncueBlock={total:52};showTimedCue=ratio=>globalThis.position=ratio`,env);
+  env.syncAudioCue();
+  assert.equal(env.position,.1);
+  env.audio.currentTime = 3;
+  env.audio.duration = 12;
+  env.load.complete = env.audio.paused = true;
+  env.syncAudioCue();
+  assert.equal(env.position,.1);
+  env.audio.paused=false;
+  env.syncAudioCue();
+  assert.equal(env.position,.25);
+});
+
+const playwright = process.env.PLAYWRIGHT_CORE || path.join(__dirname,'tests/node_modules/playwright-core');
+// Wait for native smooth scrolling to settle, then check the text, not the
+// scroll offset (which depends on the cover, fonts and preceding paragraphs).
+const centered = page => page.waitForFunction(() => {
+  const rect = s => document.querySelector(s).getBoundingClientRect();
+  const mid = (rect('#toolbar').bottom + rect('#dock').top) / 2;
+  const boxes = [...document.querySelectorAll('#paragraphs .reading-cue')].flatMap(n => [...n.getClientRects()]);
+  const top = Math.min(...boxes.map(b => b.top)), bottom = Math.max(...boxes.map(b => b.bottom));
+  return Math.abs((top + bottom) / 2 - mid) < 1;
+});
+
+test('手机页面：音频、倍速、定位、暂停、跳段和浏览器边界事件', {
+  skip: !fs.existsSync(playwright) && 'Install Playwright to run the offline browser check'
+}, async t => {
+  const {chromium} = require(playwright);
+  const browser = await chromium.launch({channel:process.env.PLAYWRIGHT_CORE ? undefined : 'chrome',
+    args:['--mute-audio','--disable-dev-shm-usage']});
+  t.after(() => browser.close());
+  const page = await browser.newPage({viewport:{width:375,height:667},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(6500);
+  const origin = 'https://reader.test/', errors = [];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',route => {
+    const url = route.request().url();
+    if (url === origin) return route.fulfill({body:html,contentType:'text/html;charset=utf-8'});
+    if (/^https:\/\/reader\.test\/[01]-0-[01]\.mp3$/.test(url)) return route.fulfill({
+      path:path.join(__dirname,'pages',path.basename(url)),contentType:'audio/mpeg'});
+    if (/\/(listen|progress)\//.test(url)) return route.fulfill({
+      body:JSON.stringify({ready:/\/(listen|progress)\/1\//.test(url) ? [0] : [0,1], done:true})+'\n',
+      headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'X-Reader'}});
+    errors.push(url);
+    return route.abort();
+  });
+  await page.addInitScript(() => {
+    window.Audio = class extends Audio { constructor(){super();window.recording=this;} };
+    Object.defineProperty(window,'speechSynthesis',{value:{cancel(){},speak(u){window.spoken=u;u.onstart();}}});
+    window.SpeechSynthesisUtterance = class {constructor(text){this.text=text;}};
+  });
+  await page.goto(origin);
+  const active = page.locator('#pages [data-part].on .reading-cue');
+  const until = text => page.waitForFunction(s => document.querySelector('.reading-cue')?.textContent === s, text);
+  const first = '过去几年，';
+  const second = '大语言模型带来了新的软件开发方式。';
+  const list = '而是能够理解目标、规划步骤、调用工具、观察反馈并持续推进任务，';
+  await until(first);
+  await centered(page);
+  const scroll = () => page.locator('#pages').evaluate(el => el.scrollTop);
+  const firstTop = await scroll();
+  assert.equal(await active.count(),1);
+  const styles = await active.evaluate(cue => {
+    const paragraph = getComputedStyle(cue.parentElement);
+    const other = getComputedStyle(document.querySelector('#pages button:not(.on)'));
+    return {
+      plain: ['backgroundColor','backgroundImage','boxShadow','color'].every(k => paragraph[k] === other[k]),
+      highlighted: getComputedStyle(cue).backgroundColor !== paragraph.backgroundColor
+    };
+  });
+  assert.deepEqual(styles, {plain:true, highlighted:true});
+  await page.tap('#play');
+  await until(second);
+  await centered(page);
+  await page.evaluate(()=>{recording.currentTime=5;});
+  await until('随着自然语言成为更通用的交互界面，');
+  await centered(page);
+  await page.evaluate(()=>{recording.currentTime=14.45;});
+  await until(list);
+  await centered(page);
+  assert.ok(await scroll() > firstTop,'同一自然段内换到后面的小段也应居中');
+  assert.ok(await active.evaluate(n => n.getClientRects().length > 1),'跨行高亮');
+  await page.tap('#play');
+  assert.equal(await page.evaluate(()=>recording.paused),true);
+  await pick(page,'rate','1.5');
+  assert.equal(await active.textContent(),list);
+  await page.tap('#play');
+  await page.waitForFunction(()=>recording.currentTime > 16.5);
+  assert.equal(await active.textContent(),list);
+  await page.evaluate(()=>{recording.currentTime=recording.duration-.25;});
+  await page.waitForFunction(()=>!recording.paused && recording.duration > 80);
+  assert.match(await active.textContent(),/^Hello-Agents/);
+  await centered(page);
+  const secondTop = await scroll();
+  assert.ok(secondTop > firstTop);
+  await page.evaluate(()=>{recording.currentTime=86;});
+  await until('把核心原理、设计取舍与动手实验串成一条清晰路线。');
+  await centered(page);
+  assert.ok(await scroll() > secondTop,'同一音频内跨自然段也要滚动');
+  const visible = () => active.evaluate(el=>{
+    const r=el.getBoundingClientRect(),v=document.getElementById('pages').getBoundingClientRect();
+    return r.top >= v.top && r.bottom <= v.bottom;
+  });
+  assert.ok(await visible());
+  await page.tap('#play');
+  await page.locator('#pages').evaluate(el=>{el.scrollTop=0;});
+  assert.equal(await visible(),false);
+  await page.tap('#locate');
+  await centered(page);
+  assert.ok(await visible());
+  // In timed mode the dock skips seconds. Select the first chapter to restart it.
+  await page.tap('#openCatalog');
+  await page.locator('#chapters button').first().tap();
+  await page.locator('#catalogDrawer').waitFor({state:'hidden'});
+  await until(first);
+  await page.tap('#openPlayback');
+  await pick(page,'model','1');
+  await pick(page,'rate','1');
+  await page.tap('#closePlayback');
+  await page.tap('#play');
+  await page.waitForFunction(()=>!recording.paused && recording.duration > 23 && recording.duration < 25);
+  await page.evaluate(()=>{recording.currentTime=17.75;});
+  await until(list);
+  await page.tap('#play');
+  await pick(page,'model','2');
+  await page.tap('#play');
+  assert.match(await page.innerText('#play'), /暂停/);
+  assert.equal(await page.textContent('#status'),'');
+  await page.evaluate(()=>spoken.onboundary({charIndex:spoken.text.indexOf('大语言模型')}));
+  assert.equal(await active.textContent(),second);
+  await centered(page);
+  await page.evaluate(()=>spoken.onboundary({charIndex:spoken.text.indexOf('规划步骤')}));
+  await until(list);
+  await centered(page);
+  await page.evaluate(()=>spoken.onboundary({charIndex:spoken.text.indexOf('观察反馈')}));
+  assert.equal(await active.textContent(),list);
+  await page.tap('#play');
+  assert.match(await page.innerText('#play'), /播放/);
+  assert.equal(await page.textContent('#status'),'');
+  await page.evaluate(()=>spoken.onboundary({charIndex:0}));
+  assert.equal(await active.textContent(),list);
+  await page.tap('#forward');
+  assert.equal(await page.locator('.reading-cue').count(),1);
+  assert.match(await active.textContent(),/^Hello-Agents/);
+  await centered(page);
+  assert.deepEqual(errors,[]);
+});
+
+test('首尾高亮小段、跨格式文字、字号和横竖屏变化均按高亮范围居中', {
+  skip: !fs.existsSync(playwright) && 'Install Playwright to run the offline browser check'
+}, async t => {
+  const {chromium} = require(playwright);
+  const browser = await chromium.launch({channel:process.env.PLAYWRIGHT_CORE ? undefined : 'chrome',
+    args:['--mute-audio','--disable-dev-shm-usage']});
+  t.after(() => browser.close());
+  const page = await browser.newPage({viewport:{width:768,height:1024},reducedMotion:'reduce',isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(6000);
+  const origin = 'https://reader.test/';
+  await page.route('**/*',r => r.request().url() === origin
+    ? r.fulfill({body:html,contentType:'text/html;charset=utf-8'}) : r.abort());
+  await page.addInitScript(() => {
+    localStorage.readerModel='2';
+    Object.defineProperty(window,'speechSynthesis',{value:{cancel(){},speak(u){window.spoken=u;u.onstart();}}});
+    window.SpeechSynthesisUtterance = class {constructor(text){this.text=text;}};
+  });
+  await page.goto(origin);
+  await centered(page);
+  await page.locator('#scrubber').press('End');
+  await page.waitForFunction(() => document.querySelector('#paragraphs .on') === document.querySelector('#paragraphs p:last-child [data-part]'));
+  await centered(page);
+  await page.tap('#play');
+  await page.evaluate(() => spoken.onboundary({charIndex:spoken.text.indexOf('code/')}));
+  await page.tap('#play');
+  assert.ok(await page.locator('.reading-cue').count() > 1,'高亮跨越行内代码');
+  await centered(page);
+  await page.setViewportSize({width:390,height:844});
+  await centered(page);
+  await page.tap('#typeSettings');
+  await page.tap('[data-size=large]');
+  await page.tap('#closePrefs');
+  await centered(page);
+  await page.setViewportSize({width:568,height:320});
+  await centered(page);
+  await page.tap('#play');
+  await page.evaluate(() => spoken.onboundary({charIndex:spoken.text.length-1}));
+  await page.tap('#play');
+  assert.ok(await page.locator('#paragraphs [data-cue]').last().evaluate(n => n.classList.contains('reading-cue')));
+  await centered(page);
+  await page.locator('#scrubber').press('Home');
+  await page.waitForFunction(() => document.querySelector('#paragraphs .on').dataset.part === '0');
+  await page.setViewportSize({width:430,height:932});
+  await centered(page);
+});

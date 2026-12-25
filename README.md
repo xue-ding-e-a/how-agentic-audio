@@ -1,19 +1,164 @@
-# How-Agentic 中文听书器
+<p align="center">
+  <img src="docs/brand/logo.svg" width="108" height="108" alt="远山听书：山间日出与湖面声波">
+</p>
 
-[在线听书](https://xue-ding-e-a.github.io/how-agentic-audio/) · [开发工程](project/) · [手机开发交接](project/MOBILE.md) · [云端函数](project/mobile-cloud/api/tts.js)
+<h1 align="center">远山听书<br><sub>HOW-AGENTIC · 中文有声读本</sub></h1>
 
-GitHub Pages 从 main 分支根目录发布。根目录 index.html 和三段 MP3 是当前线上版本，未缓存的 AI 段落仍连接电脑本地服务。手机独立生成的开发版已放在 project/，需要先部署云端函数，再构建并发布移动版。请从 [MOBILE.md](project/MOBILE.md) 开始。
+<p align="center">
+  把 Datawhale《How-Agentic》带到耳机里。听到想细看的地方，打开原图；想从哪句接着听，双击那句话。
+</p>
 
-## 在手机开发环境打开
+<p align="center">
+  <a href="https://xue-ding-e-a.github.io/how-agentic-audio/"><img src="https://img.shields.io/badge/GitHub_Pages-Listen-175a4c?logo=github&amp;logoColor=white" alt="打开 GitHub Pages 听书"></a>
+  <a href="#全书内容"><img src="https://img.shields.io/badge/Audio-11h_10m-497664" alt="录音时长约 11 小时 10 分钟"></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-20%2B-417b3c?logo=nodedotjs&amp;logoColor=white" alt="开发环境 Node.js 20 及以上"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/CC-BY--NC--SA_4.0-344d48" alt="知识共享 署名-非商业性使用-相同方式共享 4.0"></a>
+</p>
 
-用 coding agent 导入此仓库的 main 分支，工作目录设为 project/。如果有终端，可执行以下命令。
+<p align="center">
+  <a href="https://xue-ding-e-a.github.io/how-agentic-audio/"><strong>在线听全书</strong></a> ·
+  <a href="#界面与操作">界面与操作</a> ·
+  <a href="#快速开始">本地运行</a> ·
+  <a href="project/MOBILE.md">自建语音服务</a> ·
+  <a href="https://github.com/datawhalechina/how-agentic">原书</a>
+</p>
 
-~~~sh
-git clone https://github.com/xue-ding-e-a/how-agentic-audio.git
-cd how-agentic-audio/project
-npm run preview:mobile
-~~~
+<p align="center">
+  <a href="https://xue-ding-e-a.github.io/how-agentic-audio/"><img src="docs/screenshots/desktop.jpg" width="880" alt="桌面阅读页：第 1 章认识智能体，山湖封面、正文高亮与底部播放器"></a>
+</p>
 
-预览生成 mobile-preview.html，其中的回环地址只供模拟测试使用。正式部署需要替换为真实服务地址。运行开发版需要 Node.js 20 或更新版本。测试依赖和云端工具分别有锁文件。
+**第一次听？** [打开听书页](https://xue-ding-e-a.github.io/how-agentic-audio/)，点左上角目录，选「认识智能体」，按底部 ▶。默认播放 MiniMax 合成的有声男声，**全书无需登录、无需 API Key**。网页按段加载，播放时预读下一段，不会在打开时下载整本书。
 
-正文来自 [Datawhale How-Agentic](https://github.com/datawhalechina/how-agentic)，按 [CC BY-NC-SA 4.0](LICENSE) 分享。中文朗读版对 Markdown 做了分段、格式清理，略去代码块、部分公式、图片和参考文献。请保留署名、非商业和相同方式共享条款。
+## 为什么做这个听书器
+
+第一章讲智能体的运行循环。只听文字，很容易错过「工具返回的结果去了哪里」；如果把整页直接交给朗读器，又会一并听到代码、图注和参考文献编号。
+
+远山听书把同一份书稿做成两种版本：**眼睛看到完整图文，耳朵听到连贯正文。** 听到「观察结果」时，可以停下来沿着图里的箭头走一遍，再双击下一句继续。两种版本共用章节和段落位置，不必来回翻找。
+
+## 界面与操作
+
+### 选一章，从一句话开始
+
+| 目录选章 | 边听边读 | 拖动预览 |
+| :---: | :---: | :---: |
+| ![右划展开听书目录，显示当前章节与每章段数](docs/screenshots/contents.jpg) | ![以 1.25 倍速播放第一章，当前小句以浅绿色标出](docs/screenshots/listening.jpg) | ![拖到第 29 秒，预览对应的文字](docs/screenshots/scrub.jpg) |
+| 向右划，或点左上角菜单 | 双击正文，从该小句开始 | 拖住看文字，松手才跳转 |
+
+- **进度条有两种刻度。** 显示「第几段」时可以跳到章内其他段落；整段录音就绪后改为分秒，左右按钮变为后退、前进 10 秒。
+- **可以暂时离开高亮。** 手动滚动去看后面的内容，声音继续播放。点底栏最左侧的定位键，回到正在读的那一句。点顶部标题回到章首。
+- **下次接着读。** 当前章节、段落、选定的句子起点和倍速保存在当前浏览器中，不会跨设备同步。录音中的小句时间由文本和停顿估算，并非逐字时间戳。
+
+### 图表和代码留在原处
+
+| 第 2 章 · 工具与执行 | 第 6 章 · 多智能体协作 | 第 9 章 · 具身智能体 |
+| :---: | :---: | :---: |
+| ![工具参数示例与正文中的行内代码](docs/screenshots/code.jpg) | ![咕铛的厨房：四格分镜与短片入口](docs/screenshots/illustrations.jpg) | ![机器人小食铺的双臂装盘示意和图注](docs/screenshots/robot.jpg) |
+| 代码太宽时横向滑动 | 对照分镜，播放原书短片 | 点图片看细节，保留上下文 |
+
+点开第 1 章的图 1-1，可以顺着「调用模型 → 工具请求 → 执行 → 新观察」查看完整循环。大图支持滚动，关闭后仍在原段落。
+
+<p align="center">
+  <img src="docs/screenshots/agent-loop.jpg" width="880" alt="桌面端打开原图，查看软件智能体的运行循环与反馈路径">
+</p>
+
+### 调整阅读和听书习惯
+
+| 阅读设置 | 听书设置 | 朗读语速 |
+| :---: | :---: | :---: |
+| ![阅读设置：字号、自动跟读、短划优先和减少动态效果](docs/screenshots/reading.jpg) | ![听书设置：有声男声、播放音量和全书录音说明](docs/screenshots/sound.jpg) | ![打开倍速列表，当前选中 1.25 倍速](docs/screenshots/speed.jpg) |
+| 点 Aa 调字号和跟读 | 向左划，切换录音或系统朗读 | 0.75× 到 2×，共七档 |
+
+> 戴耳机时建议先调低系统音量。支持增益的浏览器中，播放器 **25% 为原声**，100% 为 4 倍增益。系统朗读直接使用设备音量，需有可用的中文语音。
+
+## 全书内容
+
+共 **12 篇、608 段录音，约 11 小时 10 分钟**。除了前言和下篇导读，还有十章正文：
+
+| 上篇 · 设计智能体 | 下篇 · 研究智能体 |
+| --- | --- |
+| [前言](project/preface.md) | [从设计智能体到研究智能体](project/introduction.md) |
+| [01 认识智能体](project/chapter01.md) | [05 智能体记忆](project/chapter05.md) |
+| [02 工具与执行](project/chapter02.md) | [06 多智能体协作](project/chapter06.md) |
+| [03 理解上下文](project/chapter03.md) | [07 自进化智能体](project/chapter07.md) |
+| [04 知识与记忆](project/chapter04.md) | [08 Agentic RL](project/chapter08.md) |
+| | [09 具身智能体](project/chapter09.md) |
+| | [10 Agent Infra](project/chapter10.md) |
+
+表格链接指向 Markdown 源稿。要查看排版、插图和录音，请用[在线读本](https://xue-ding-e-a.github.io/how-agentic-audio/)的目录。读本保留 **90 张插图、137 个代码块、19 处独立公式和 15 张表格**。朗读跳过代码块、独立公式、插图及图注、短片、引文序号和参考文献。短片与外部链接需要联网。
+
+## 技术栈
+
+| 层 | 选择 | 解决的问题 |
+| --- | --- | --- |
+| 内容构建 | Node.js、markdown-it、jsdom | [同一次解析](project/book.cjs)生成图文和朗读稿，用源稿行号与字符偏移对齐段落 |
+| 阅读界面 | 原生 HTML、CSS、JavaScript | [侧栏手势](project/reader-motion.js)、字号和[双击定位](project/reader-controls.js)共用同一份正文 |
+| 声音与高亮 | HTML Audio、Web Audio、Web Speech | [播放器](project/stream-player.js)负责续播与预读；[小句定位](project/reading-cues.js)根据标点、时长及静音区间校准高亮 |
+| 在线发布 | GitHub Pages、静态 MP3 | 按朗读文本指纹匹配录音；改了文稿却缺少对应录音时，[构建](project/build-recorded.cjs)会报错 |
+| 可选合成 | Node.js 本机服务、MiniMax、ElevenLabs | [按模型、音色与文本缓存](project/listening.cjs)，播放和后台生成可共用一次请求 |
+| 验证 | Node.js Test Runner、Playwright | 逐章核对原文，模拟全书朗读，另用真实 MP3 检查播放及进度恢复 |
+
+## 快速开始
+
+**只想预览公开版**：克隆仓库，在根目录启动静态服务即可。示例使用 Python 3，不需要安装前端依赖。
+
+```bash
+git clone --depth 1 https://github.com/xue-ding-e-a/how-agentic-audio.git
+cd how-agentic-audio
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+打开 <http://127.0.0.1:8000/>。不要直接双击 HTML 文件，浏览器可能阻止页面读取相对路径下的录音。
+
+**修改源码**：需要 Node.js 20 或更新版本。以下命令从仓库根目录开始。
+
+```bash
+cd project
+npm ci
+npm run build:pages     # 检查录音并重建公开入口
+npm run build:live      # 重建本机实时合成版
+npm run preview:mobile  # 生成云端中转测试页，不用于发布
+npm run test:book       # 核对四份网页的正文、插图和朗读分段
+```
+
+**想换其他 AI 音色**：在 `project/` 运行 `npm run start:phone`，在同一台设备打开 <http://127.0.0.1:17629/setup>。本机版支持两种模型、八种 AI 音色，与公开录音版分开运行。详见[手机配置与可选的云端部署](project/MOBILE.md)。
+
+> 只有自行生成新录音才需要语音服务密钥。开启「自动缓存全书」后，即使播放暂停，合成也可能继续计费。只想试听一段，请先关闭该开关，再配置限额密钥。不要向仓库提交密钥或个人缓存。
+
+## 项目结构
+
+```text
+index.html              GitHub Pages 公开入口
+audio/                  606 段录音，前言前两段复用根目录 MP3
+book-art/               90 张原书插图和 1 张短片封面
+docs/                   项目标识、桌面和手机截图
+project/
+├─ book.cjs             书稿解析与朗读稿生成
+├─ track-starts.json    章节分段与字符偏移
+├─ reader-*             阅读界面、手势、进度与缓存
+├─ reading-cues.js      小句切分、停顿分析与高亮
+├─ stream-player.js     播放、预读、重试与媒体控制
+├─ build-recorded.cjs   公开录音版构建
+├─ live.cjs             可选的本机语音服务
+├─ mobile-cloud/        可选的 Vercel 中转函数
+└─ tests/               浏览器测试依赖和辅助函数
+```
+
+## 验证与部署
+
+在 `project/` 安装测试依赖。浏览器测试默认使用本机 Chrome，可用 `PLAYWRIGHT_CORE` 指定已配套安装 Chromium 的 Playwright Core 路径。
+
+```bash
+npm ci --prefix tests
+npm run test:phone          # 本机服务与密钥隔离
+npm run test:book:browser   # 全书模拟朗读、插图解码及高亮
+npm run test:recorded       # 真实录音、选章与进度恢复
+node screenshots.cjs        # 从公开版重新截取本文界面
+```
+
+GitHub Pages 从 `main` 分支根目录发布。修改书稿后先核对[分段索引](project/track-starts.json)，补齐新录音，重新构建并测试。提交时一起保留根目录入口、MP3、`audio/`、`book-art/` 和 `.nojekyll`。上线后用 `npm run test:recorded -- --online` 验证[生产地址](project/pages-url.txt)。
+
+## 许可与致谢
+
+- 正文、插图与短片来自 Datawhale [《How-Agentic》](https://github.com/datawhalechina/how-agentic)，本读本基于[原书版本 9410392](https://github.com/datawhalechina/how-agentic/tree/94103927d12def32b837484025d03f4460eca723/docs)重新排版、切分朗读文本并合成中文音频。感谢原书作者与贡献者。
+- 本读本按 [CC BY-NC-SA 4.0](LICENSE) 分享。转载或改编请保留署名、注明改动、限非商业使用，并以相同方式共享。AI 合成语音可能存在多音字、术语或断句偏差，请以原书为准。
+- 发现错读、缺图或定位偏差？欢迎[提交 Issue](https://github.com/xue-ding-e-a/how-agentic-audio/issues)，附上章节、段号、相关句子和浏览器版本。

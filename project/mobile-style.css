@@ -1,1 +1,7 @@
-dialog{width:min(420px,92vw);padding:24px;border:0;border-radius:20px;color:#163e36;background:#fffefa}dialog::backdrop{background:#142f2a88}dialog h2{margin:0}dialog p{font-size:14px;line-height:1.75;color:#51665e}#cloudKey{padding:12px;border:1px solid #a4bcb4;border-radius:10px;font-size:16px;margin-bottom:0}#connect,#saveKey{background:#14594b;color:white;padding:9px 12px;font-size:14px;white-space:nowrap}dialog button{padding:9px} @media(max-width:760px){header{gap:4px}header b{font-size:0}header b:before{content:'听书';font-size:18px}#chap{max-width:48%}#connect{font-size:12px;padding:8px}footer{gap:5px}}
+/* Cloud builds share the reader's glass dialogs and safe-area spacing. */
+#settings{width:min(420px,92vw);padding:clamp(16px,5vw,24px)}
+#settings label{font-size:14px;font-weight:600}
+#cloudKey{margin-top:6px;padding:12px;border:1px solid #a4bcb4;border-radius:12px;font-size:16px;background:var(--paper);cursor:text}
+#settings .row{gap:4px;font-size:14px}
+#saveKey{background:var(--green);color:white;font-weight:600;min-height:44px;padding:8px 12px;font-size:14px;white-space:nowrap;box-shadow:0 3px 10px #104c391a}
+#connect .chevron{margin-left:auto}

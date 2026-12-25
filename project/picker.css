@@ -1,0 +1,15 @@
+#picker{
+  position:absolute;z-index:10;width:max-content;min-width:min(128px,95%);max-width:calc(100% - 16px);
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#175a4c44 transparent;
+  padding:5px;border:1px solid #175a4c26;border-radius:17px;background:var(--paper);color:var(--ink);
+  box-shadow:0 10px 32px #12392e24,0 2px 6px #12392e0d;font-size:14px;font-variant-numeric:tabular-nums;
+}
+#picker [role=option]{
+  display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px;padding:7px 12px;
+  border-radius:12px;cursor:pointer;touch-action:pan-y pinch-zoom;overflow-wrap:anywhere;-webkit-tap-highlight-color:transparent;
+}
+#picker [role=option]::after{content:'';flex:none;width:5px;height:10px;border:solid transparent;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+#picker [aria-selected=true]{color:var(--selected-ink);font-weight:600;background:var(--selection)}
+#picker [aria-selected=true]::after{border-color:currentColor}
+#picker .active[aria-selected=false]{outline:2px solid #297e64;outline-offset:-2px}
+@media(hover:hover){#picker [aria-selected=false]:hover{background:var(--hairline)}}

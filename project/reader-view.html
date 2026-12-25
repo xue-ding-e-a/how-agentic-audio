@@ -1,0 +1,52 @@
+<article class="reader" aria-label="听书正文">
+  <div id="pages" tabindex="0">
+    <div id="art">
+      <div class="bookTitle"><div id="kicker"></div><h1 class="serif"></h1></div>
+    </div>
+    <div id="paragraphs" class="serif"></div>
+  </div>
+  <header id="toolbar">
+    <button id="openCatalog" aria-label="听书目录" aria-controls="catalogDrawer" aria-haspopup="dialog" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h13M3 19h16"/></svg></button>
+    <button id="brand" type="button" aria-label="回到本章开头"><svg viewBox="0 0 25 22" aria-hidden="true"><path d="M1 12Q5 3 9 12T17 12T25 12M1 16Q5 7 9 16T17 16T25 16M1 8Q5 -1 9 8T17 8T25 8" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><i>How Agentic</i><span id="runningTitle" class="serif"></span></button>
+    <button id="typeSettings" aria-label="阅读设置" aria-haspopup="dialog" aria-controls="preferences"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 18l5-13 5 13M4.5 13h5M15 11q6-2 6 3v4m0-4q-6-1-6 2.2t6 .3"/></svg></button>
+    <button id="openPlayback" aria-label="听书设置" aria-controls="playbackDrawer" aria-haspopup="dialog" aria-expanded="false"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h10m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg></button>
+  </header>
+  <div id="mist" aria-hidden="true"></div>
+  <div id="preview" hidden><div class="row"><strong id="previewAt"></strong><small id="previewLabel"></small></div><div class="serif" id="previewText"></div></div>
+  <div id="feedback" role="status" hidden></div>
+  <section id="dock" class="playerPlate" aria-label="播放控制">
+    <div id="timeline">
+      <span id="elapsed"></span>
+      <div id="rail"><div id="railLine"><div id="railFill"></div></div><div id="railThumb"></div><input id="scrubber" type="range" min="0" value="0" step="1" aria-label="本章段落"></div>
+      <span id="length"></span>
+    </div>
+    <div id="transport">
+      <button id="locate" aria-label="定位当前句"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.8"/><circle fill="currentColor" stroke="none" cx="12" cy="12" r="3.2"/><path d="M12 1v4M12 19v4M1 12h4m14 0h4"/></svg></button>
+      <button id="backward" aria-label="上一段"><svg class="icon jump" viewBox="0 0 30 30" aria-hidden="true"><path d="M14 5A10.6 10.6 0 1 0 21 6M14 1.5 10 5l4 3.5"/><text x="15" y="19.7">10</text></svg><svg class="skip" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h2.6v14H4zM20 5 8 12l12 7z"/></svg></button>
+      <button id="play" aria-label="播放">
+        <span id="playLabel">播放</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path class="playMark" d="M6.25 1.25 23.5 12 6.25 22.75Z"/>
+          <g class="pauseMark">
+            <rect x="3" y="1.5" width="6" height="21" rx="1.8"/>
+            <rect x="15" y="1.5" width="6" height="21" rx="1.8"/>
+          </g>
+        </svg>
+      </button>
+      <button id="forward" aria-label="下一段"><svg class="icon jump" viewBox="0 0 30 30" aria-hidden="true"><path d="M16 5a10.6 10.6 0 1 1-7 1M16 1.5 20 5l-4 3.5"/><text x="15" y="19.7">10</text></svg><svg class="skip" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h2.6v14H4zM20 5 8 12l12 7z"/></svg></button>
+      <button id="speed" aria-label="切换倍速">1×</button>
+    </div>
+  </section>
+</article>
+<dialog id="artPreview" aria-label="查看原图">
+  <div><img alt=""></div>
+  <button id="closeArt" aria-label="关闭原图">×</button>
+</dialog>
+<dialog id="preferences" aria-labelledby="prefTitle">
+  <div class="row"><h2 id="prefTitle">阅读设置</h2><button id="closePrefs" aria-label="关闭阅读设置">×</button></div>
+  <div class="sizes" role="group" aria-label="文字大小"><button data-size="small">小</button><button data-size="regular">标准</button><button data-size="large">大</button></div>
+  <label>自动跟读<input id="autoFollow" type="checkbox" checked></label>
+  <label>短划优先<input id="quickSwipe" type="checkbox"></label>
+  <small>默认轻甩看方向，拖住再松手看是否过半。开启后，慢划一小段也能开合。</small>
+  <label>减少动态效果<input id="lessMotion" type="checkbox"></label>
+</dialog>

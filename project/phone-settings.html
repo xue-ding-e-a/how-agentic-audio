@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>手机 AI 设置 · How-Agentic</title>
+  <style nonce="__NONCE__">
+    *{box-sizing:border-box}
+    body{margin:0;background:#f6f4ec;color:#193933;font:16px/1.65 system-ui,sans-serif}
+    main{max-width:32rem;margin:auto;padding:clamp(22px,6vw,40px) 20px}
+    header{display:flex;align-items:center;justify-content:space-between;font-weight:650}
+    small{font:600 13px/1.6 system-ui;color:#27644f;background:#e1ebdf;border-radius:24px;padding:5px 12px}
+    h1{letter-spacing:-.03em;font-size:28px;margin:26px 0 4px}
+    p{font-size:14px;color:#486058;margin:6px 0 18px}
+    section{padding:18px;border:1px solid #dedfd4;background:#fffefa;border-radius:18px}
+    label{font-weight:650}
+    input,button,a{font:inherit;width:100%;border-radius:10px;padding:12px;min-height:48px}
+    input{display:block;margin:10px 0 12px;color:inherit;background:white;border:1px solid #a0b2aa}
+    button,a{cursor:pointer;text-decoration:none;text-align:center;border:none;background:#175542;color:white;font-weight:600}
+    button:disabled{opacity:.6;cursor:wait}
+    #clear{margin-top:8px;background:#f2f0e9;color:#8a3a22}
+    #status{margin:12px 0 0;color:#21604b}
+    #status.error{color:#a03522}
+    a{display:block;margin:20px 0 12px;background:#ead6a9;color:#293f36}
+    footer{border-top:1px solid #d6dacd;padding-top:14px}
+  </style>
+</head>
+<body>
+  <main>
+    <header>How-Agentic <small>手机本地服务</small></header>
+    <h1>手机 AI 设置</h1>
+    <p>启用后，打开听书页就会按所选 AI 音色自动缓存全书。未播放或暂停时也会按调用计费，建议使用限额密钥。</p>
+    <section>
+      <label for="key">AIProxy Key</label>
+      <input id="key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="粘贴仅有语音权限的限额 Key">
+      <button id="save" type="button">启用 AI 朗读</button>
+      <button id="clear" type="button" hidden>清除本次密钥</button>
+      <p id="status" role="status"></p>
+    </section>
+    <a href="/">打开本机听书页</a>
+    <a href="__PAGES__" rel="noreferrer">打开 GitHub 听书网页 ↗</a>
+    <p>需要生成其他音色时，请打开本机听书页。GitHub 网页播放已发布的全书录音，不使用这里的密钥。</p>
+    <footer>
+      <p>Key 只保存在本机服务内存中，关闭网页不会清除。清除密钥或停止服务后，新段落不再合成。已发出的请求可能仍会计费。</p>
+      <p>合成时，手机把 Key 和段落直接发给 apiproxy.paigod.work。已缓存的段落可重复播放。切到系统朗读或关闭所有听书页可停止自动生成。</p>
+    </footer>
+  </main>
+  <script nonce="__NONCE__">
+    const input = document.getElementById('key');
+    const save = document.getElementById('save');
+    const clear = document.getElementById('clear');
+    const statusText = document.getElementById('status');
+
+    function showState(configured) {
+      clear.hidden = !configured;
+      save.textContent = configured ? '更换密钥' : '启用 AI 朗读';
+      statusText.className = '';
+      statusText.textContent = configured ? '已设置。首次生成时才会验证密钥。' : '未设置。可听已发布或本机已缓存的音频。';
+    }
+
+    async function changeKey(remove) {
+      save.disabled = clear.disabled = true;
+      try {
+        const response = await fetch('/setup/key', {
+          method: remove ? 'DELETE' : 'POST', credentials: 'omit', redirect: 'error',
+          headers: { 'X-Phone-Settings': '1', 'Content-Type': 'text/plain' },
+          body: remove ? undefined : input.value
+        });
+        if (response.status === 204) return showState(!remove);
+        statusText.className = 'error';
+        statusText.textContent = [400, 413].includes(response.status)
+          ? '密钥格式不正确，未更改原设置。' : '未能更改设置，请重新打开本机设置页。';
+      } catch {
+        statusText.className = 'error';
+        statusText.textContent = '无法确认设置状态，请检查本机服务并刷新。';
+      } finally {
+        input.value = '';
+        save.disabled = clear.disabled = false;
+      }
+    }
+    showState(__CONFIGURED__);
+    save.onclick = () => changeKey(false);
+    clear.onclick = () => changeKey(true);
+    window.addEventListener('pagehide', () => { input.value = ''; });
+    window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+  </script>
+</body>
+</html>
