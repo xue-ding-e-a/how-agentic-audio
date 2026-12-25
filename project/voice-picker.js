@@ -132,9 +132,14 @@ window.addEventListener('resize', closePicker);
 window.addEventListener('blur', closePicker);
 
 const setVoiceChoices = bindPicker(voice);
-bindPicker(model, el('voiceName'))([
+const setModelChoices = bindPicker(model, el('voiceName'));
+const models = [
   ['0', 'MiniMax Speech 2.8 Turbo', 'MiniMax'],
   ...recorded ? [] : [['1', 'ElevenLabs TTS v3', 'ElevenLabs']],
-  ['2', '浏览器中文朗读', '系统朗读']
-], readPreference('readerModel'));
+  ['2', '浏览器中文朗读', '系统朗读'],
+  ...speechAPI ? [['3', '自定义 API', '自定义']] : []
+];
+function setModel(value) { setModelChoices(models, value); }
+const preferredModel = readPreference('readerModel');
+setModel(preferredModel === '3' ? '0' : preferredModel);
 bindPicker(rate)([.75,1,1.15,1.25,1.5,1.75,2].map(r => [String(r), r+'×']), rate.value, 1);

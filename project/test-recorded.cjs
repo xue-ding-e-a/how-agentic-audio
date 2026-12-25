@@ -42,7 +42,7 @@ async function test() {
     assert.ok(await page.isHidden('.cacheOptions'));
     assert.ok(await page.isDisabled('#voice'));
     await page.tap('#model');
-    assert.deepEqual(await page.locator('#picker [role=option]').allTextContents(), ['MiniMax Speech 2.8 Turbo','浏览器中文朗读']);
+    assert.deepEqual(await page.locator('#picker [role=option]').allTextContents(), ['MiniMax Speech 2.8 Turbo','浏览器中文朗读','自定义 API']);
     await page.tap('#picker [data-value="2"]');
     assert.equal(await page.innerText('#voice'), '跟随系统');
     await page.tap('#model');

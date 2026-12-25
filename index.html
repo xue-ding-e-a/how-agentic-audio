@@ -336,6 +336,39 @@ html.quiet *,html.quiet *:before,html.quiet *:after{animation:none!important;tra
   .drawerBody{padding-block:8px calc(10px + var(--safe))}
 }
 
+#openAPI span{margin-left:auto;color:var(--muted);font-size:13px}
+#openAPI[data-enabled] span{color:var(--green);font-weight:600}
+#apiCurrent{overflow-wrap:anywhere;margin:8px 0}
+#apiSummary small{display:block;line-height:1.6;color:var(--muted)}
+.sounds{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+#voice{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:left}
+#apiSettings{width:min(94vw,440px);max-height:90vh;max-height:90dvh;padding:0;overflow:hidden}
+#apiSettings[open]{display:flex;flex-direction:column}
+#apiSettings small,#apiPrivacy,#apiFeedback{font:400 12px/1.6 system-ui;color:#50685f;overflow-wrap:anywhere}
+.apiHeader,.apiFooter{flex:none;padding:14px 20px}
+.apiHeader{border-bottom:1px solid var(--hairline);align-items:flex-start}
+#closeAPI{font-size:25px;margin-right:-10px}
+.apiFields{padding:2px 20px 12px;overflow:auto;overscroll-behavior:contain;scroll-padding:14px}
+.apiFields label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
+.apiFields :is(input,textarea){width:100%;min-width:0;border:1px solid #175a4c36;border-radius:12px;background:#fffefa;color:var(--ink);font:400 16px/1.45 system-ui;padding:9px 10px;cursor:text}
+.apiFields input{height:44px}
+.apiFields textarea{display:block;resize:vertical;min-height:72px}
+.apiFields textarea:focus-visible{outline:2px solid #297e64;outline-offset:-2px}
+.apiFields>small{display:block;margin-top:4px}
+.apiPair{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:10px}
+.apiPair input{margin-top:4px}
+#apiPresets{display:flex;gap:6px;margin-bottom:6px}
+#apiPresets button{flex:1;font-size:13px;background:#e6eee3}
+#apiPresets [aria-pressed=true],#applyAPI{background:var(--green);color:white}
+#apiSettings :disabled{opacity:.6;cursor:default}
+#apiPrivacy{margin:12px 0 0;background:#eceee5;padding:10px 12px;border-radius:12px}
+#forgetAPI{font-size:13px;color:#9b402b;width:100%;margin-top:5px}
+.apiFooter{padding-block:10px 14px;border-top:1px solid var(--hairline)}
+.apiFooter button{flex:1;font-size:15px;font-weight:600}
+#previewAPI{border:1px solid #175a4c46}
+#apiFeedback{color:var(--green);margin-bottom:8px;font-size:13px}
+#apiFeedback[data-error]{color:#a53829}
+@media(max-height:520px){.apiHeader,.apiFooter{padding-block:6px}.apiHeader small{display:none}}
 </style><main>
 <article class="reader" aria-label="听书正文">
   <div id="pages" tabindex="0">
@@ -430,10 +463,16 @@ html.quiet *,html.quiet *:before,html.quiet *:after{animation:none!important;tra
       播放音量<span id="volumeSummary"></span>
       <svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
     </button>
-    <!-- cloud settings -->
+    <button id="openAPI" class="settingRow" aria-haspopup="dialog" aria-controls="apiSettings">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>
+      API 接口设置<span>未启用</span>
+      <svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+    </button>
   </section>
   <section class="settingCard" aria-label="全书录音"><h3 class="serif">全书录音</h3>
         <p id="recordingSummary"></p><small>AI 合成 · 按段加载，无需密钥</small></section>
+      <section id="apiSummary" class="settingCard" aria-label="自定义 API" hidden><h3 class="serif">自定义 API</h3>
+        <p id="apiCurrent"></p><small>连续播放将逐段调用接口，可能计费。切换语音模型或刷新可清除密钥。</small></section>
   <section class="settingCard cacheOptions" aria-labelledby="cacheTitle">
     <div id="generationMeter" hidden>
       <div class="generationRow">
@@ -481,11 +520,45 @@ html.quiet *,html.quiet *:before,html.quiet *:after{animation:none!important;tra
   <p>底栏显示段号时可拖动跳段；整段音频就绪后可按时间拖动或快进、后退 10 秒。段内高亮只在逗号（，）和句号（。）处切换。点底栏的定位按钮可回到当前小句。</p>
   <!-- generation:start -->
 <p>在线版提供 MiniMax 有声男声全书录音，无需密钥。按段加载，播放时会预读下一段。也可选择浏览器中文朗读，声音由设备提供。</p>
+      <p>在「API 接口设置」中可用自己的语音模型和风格试听。启用后从播放的段落开始逐段合成，连续播放会继续计费，不会提前生成。切换到其他声音或刷新会清除密钥。已发出的请求仍可能计费。</p>
 <!-- generation:end -->
   <p>本书来自 Datawhale《How-Agentic》。阅读时保留原书排版，点图片可放大，代码、公式和表格可左右滑动。朗读跳过代码块、独立公式、图片及图注、短片、引文编号和参考文献。</p>
   <a id="original" target="_blank" rel="noreferrer">查看本章原文 ↗</a>
   <a href="https://github.com/datawhalechina/how-agentic" target="_blank" rel="noreferrer">Datawhale · GitHub ↗</a>
   <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer">CC BY-NC-SA 4.0 ↗</a>
+</dialog>
+<dialog id="apiSettings" aria-labelledby="apiTitle">
+  <div class="row apiHeader">
+    <div><h2 id="apiTitle" class="serif">API 接口设置</h2><small>OpenAI 兼容 · 语音合成</small></div>
+    <button id="closeAPI" aria-label="关闭 API 设置" autofocus>×</button>
+  </div>
+  <div class="apiFields">
+    <label for="apiEndpoint">接口地址</label>
+    <input id="apiEndpoint" type="url" dir="ltr" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="512" aria-describedby="apiDestination">
+    <small id="apiDestination"></small>
+    <label for="apiKey">API Key</label>
+    <input id="apiKey" type="password" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="粘贴限额密钥" maxlength="2048" aria-describedby="apiPrivacy">
+    <div class="apiPair">
+      <label>语音模型<input id="apiModel" list="apiModels" dir="ltr" placeholder="模型 ID" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+      <label>音色<input id="apiVoice" list="apiVoices" dir="ltr" placeholder="音色 ID" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+    </div>
+    <datalist id="apiModels"><option value="gpt-4o-mini-tts"></option><option value="tts-1"></option><option value="tts-1-hd"></option></datalist>
+    <datalist id="apiVoices"><option value="alloy"></option><option value="coral"></option><option value="nova"></option><option value="onyx"></option><option value="sage"></option><option value="shimmer"></option></datalist>
+    <label for="apiStyle">朗读风格 <small>可选</small></label>
+    <div id="apiPresets" role="group" aria-label="风格示例">
+      <button data-style="用温暖轻柔的中文娓娓道来，语速稍慢，句尾自然收音。">温柔陪伴</button>
+      <button data-style="像一位耐心的老师，用清晰、沉稳的普通话讲解，突出关键词，遇到术语稍作停顿。">专业讲解</button>
+      <button data-style="像讲故事一样自然旁白，语调有起伏，转折处留白，保持轻松的节奏。">故事旁白</button>
+    </div>
+    <textarea id="apiStyle" rows="3" maxlength="800" placeholder="例如：像深夜电台主持人，声音低沉，停顿舒缓。" aria-describedby="apiStyleHint"></textarea>
+    <small id="apiStyleHint">可直接改写。模型不支持 instructions 时请留空。</small>
+    <p id="apiPrivacy">密钥仅在本页使用，刷新即清除；其他设置保存在本机。试听和播放会将密钥与文本直接发到上方接口，可能按段计费。请只用可信且允许跨域的接口。</p>
+    <button id="forgetAPI">清除配置与密钥</button>
+  </div>
+  <div class="apiFooter">
+    <div id="apiFeedback" role="status" aria-live="polite"></div>
+    <div class="row"><button id="previewAPI">试听一句</button><button id="applyAPI">保存并启用</button></div>
+  </div>
 </dialog>
 </main><script type="module">
 const $=s=>document.querySelector(s), el=id=>$('#'+id), pages=el('pages'),rate=el('rate'),play=el('play'),status=el('status'),audio=new Audio();
@@ -1432,11 +1505,11 @@ function refreshDock(message,phase) {
   el('speed').textContent = rate.value+'×';
   const feedback = el('feedback');
   feedback.hidden = true;
-  if (message && ['busy','retry','error'].includes(phase)) {
+  if (message && ['busy','retry','error','notice'].includes(phase)) {
     const show = () => {
       feedback.textContent = message;
       feedback.hidden = false;
-      if (phase === 'error') feedbackTimer = setTimeout(() => feedback.hidden = true,6500);
+      if (phase === 'error' || phase === 'notice') feedbackTimer = setTimeout(() => feedback.hidden = true,phase === 'error' ? 6500 : 3200);
     };
     if (phase === 'busy') feedbackTimer = setTimeout(show,330); else show();
   }
@@ -1558,7 +1631,7 @@ const starts = book.map((_, i) => tracks.findIndex(t => t.chapter === i));
 const current = () => starts[c] + p;
 if (recorded) el('recordingSummary').textContent = `${book.length} 篇 · ${tracks.length} 段`;
 const localBase = 'http://127.0.0.1:17629';
-let selection, relayClient = null, queue, queueTimer, pageActive = true;
+let selection, relayClient = null, speechAPI = null, queue, queueTimer, pageActive = true;
 
 function readPreference(key) {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -1618,7 +1691,9 @@ function updateReady(s, indexes) {
 function chooseVoice(saved = readPreference('readerVoice:' + model.value)) {
   stopQueue();
   const m = +model.value;
-  setVoiceChoices(voiceChoices[m] || [['system', '跟随系统']], saved);
+  speechAPI?.reflectSelection(m === 3);
+  const options = m === 3 ? [[speechAPI.voice, speechAPI.voice]] : voiceChoices[m] || [['system', '跟随系统']];
+  setVoiceChoices(options, saved);
   voice.disabled = autoCache.disabled = recorded || m === 2;
   selection = { model:m, voice:voice.value, ready:new Set() };
   updateReady(selection, tracks.map((_, i) => i).filter(i => sampleName(selection, i)));
@@ -1651,6 +1726,7 @@ async function refreshCache(s, signal) {
   return progress.blocked;
 }
 async function requestAudio(s, index, signal) {
+  if (s.model === 3) return speechAPI.request(s, index, signal);
   const sample = sampleName(s, index);
   if (recorded) {
     const response = await fetch('./' + sample, {signal});
@@ -1761,6 +1837,247 @@ async function startQueue(attempt = 0) {
   }
 }
 
+// Only the published edition includes this client. Credentials never enter
+// preferences, URLs, the playback selection, media metadata or error messages.
+speechAPI = (() => {
+  const panel = el('apiSettings'), endpoint = el('apiEndpoint'), key = el('apiKey');
+  const modelId = el('apiModel'), voiceId = el('apiVoice'), style = el('apiStyle');
+  const preview = el('previewAPI'), feedback = el('apiFeedback'), forget = el('forgetAPI');
+  const presets = [...el('apiPresets').children];
+  const pref = 'readerSpeechAPI';
+  const defaults = {url:'https://api.openai.com/v1', model:'gpt-4o-mini-tts', voice:'coral', instructions:''};
+  const example = '欢迎来到远山听书。今天，我们从一个简单的问题开始：什么是智能体？';
+  let saved = defaults, active, audition, clip;
+  try {
+    const data = JSON.parse(readPreference(pref));
+    if (data && Object.keys(defaults).every(k => typeof data[k] === 'string')) saved = data;
+  } catch {}
+
+  function address() {
+    const value = endpoint.value.trim();
+    let url;
+    try { url = new URL(value); } catch { return null; }
+    if (!/^https:\/\//i.test(value) || /[\s\\?#]/.test(value) || url.username || url.password) return null;
+    if (url.pathname === '/') url.pathname = '/v1/audio/speech';
+    else if (/\/v1\/?$/.test(url.pathname)) url.pathname = url.pathname.replace(/\/$/, '') + '/audio/speech';
+    return url.href;
+  }
+  function message(text, error = false) {
+    feedback.textContent = text;
+    feedback.toggleAttribute('data-error', error);
+  }
+  function reflect() {
+    const url = address();
+    el('apiDestination').textContent = url ? `发送至 ${url}` : '填写 HTTPS 基础地址或完整语音接口，不带密钥和查询参数。';
+    key.placeholder = active && url === active.url ? '已设置 · 留空沿用当前密钥' : '粘贴限额密钥';
+    for (const b of presets) b.setAttribute('aria-pressed', String(b.dataset.style === style.value));
+    const legacy = /^tts-1(-hd)?$/.test(modelId.value.trim());
+    el('apiStyleHint').textContent = legacy ? '此模型不支持风格描述。可切换为 gpt-4o-mini-tts。' : '可直接改写。模型不支持 instructions 时请留空。';
+    style.disabled = legacy;
+    for (const b of presets) b.disabled = legacy;
+    message('试听和逐段播放可能计费，保存不发起请求。');
+  }
+  function config() {
+    const url = address();
+    const credential = key.value.trim() || (active?.url === url ? active.credential : '');
+    const model = modelId.value.trim(), voice = voiceId.value.trim();
+    function invalid(field, text) { field.focus(); throw Error(text); }
+    if (!url) invalid(endpoint, '请填写不含账号、密码或查询参数的 HTTPS 地址');
+    if (!/^[!-~]+$/.test(credential)) invalid(key, '请填入此接口的 API Key，不含 Bearer 前缀');
+    if (!model) invalid(modelId, '请填写语音模型 ID');
+    if (!voice) invalid(voiceId, '请填写音色 ID');
+    const instructions = style.disabled ? '' : style.value.trim();
+    return {url, credential, model, voice, instructions};
+  }
+
+  async function synthesize({url, credential, model, voice, instructions}, input, signal) {
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    signal.throwIfAborted();
+    signal.addEventListener('abort', cancel, {once:true});
+    const timer = setTimeout(cancel, 90000);
+    try {
+      const body = {model, voice, input, response_format:'mp3'};
+      if (instructions) body.instructions = instructions;
+      const result = await fetch(url, {
+        method:'POST', mode:'cors', credentials:'omit', redirect:'error', cache:'no-store', referrerPolicy:'no-referrer',
+        headers:{'Content-Type':'application/json', Authorization:'Bearer ' + credential},
+        body:JSON.stringify(body), signal:controller.signal
+      });
+      if (!result.ok) {
+        const errors = {400:'请检查模型、音色或清空风格', 401:'API Key 无效，请重新填写', 402:'请检查接口余额',
+          403:'密钥无语音权限', 404:'请检查接口地址和模型', 422:'请检查语音参数', 429:'接口限流或额度不足'};
+        throw Error(errors[result.status] || `语音接口出错（${result.status}）`);
+      }
+      const mime = result.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
+      if (!['audio/mpeg','audio/mp3','application/octet-stream'].includes(mime)) throw Error('接口未返回 MP3 音频，请检查地址和模型');
+      // Endpoints are user-provided. Bound memory even for chunked responses
+      // without a Content-Length, and do not keep the provider's headers.
+      if (!result.body) throw Error('接口未返回音频');
+      const stream = result.body.getReader(), chunks = [];
+      let bytes = 0;
+      for (;;) {
+        const {value, done} = await stream.read();
+        if (done) break;
+        bytes += value.byteLength;
+        if (bytes > 12 * 1024 * 1024) {
+          stream.cancel().catch(() => {});
+          throw Error('单段音频超过 12 MB，请检查接口格式');
+        }
+        chunks.push(value);
+      }
+      if (bytes < 800) throw Error('接口返回的音频为空或不完整');
+      return new Blob(chunks, {type:'audio/mpeg'});
+    } catch (error) {
+      if (controller.signal.aborted) throw Error('语音请求超时，请稍后再试');
+      if (error instanceof TypeError) throw Error('连接失败，请检查地址、网络与跨域权限（CORS）');
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', cancel);
+    }
+  }
+
+  // Keep only a few recent tracks for jumps back, scoped to one applied voice.
+  // Never prime or retry a billable request, even if a response was interrupted.
+  async function request(s, index, signal) {
+    if (!active) throw Error('请在听书设置中配置 API');
+    const {chapter, part} = tracks[index];
+    const cache = active.cache;
+    const blob = cache.get(index) || await synthesize(active, book[chapter].parts[part].s, signal);
+    signal.throwIfAborted();
+    cache.delete(index);
+    cache.set(index, blob);
+    if (cache.size > 4) {
+      const oldest = cache.keys().next().value;
+      cache.delete(oldest);
+      s.ready.delete(oldest);
+    }
+    return new Response(blob);
+  }
+
+  function stopPreview() {
+    audition?.abort();
+    audition = null;
+    if (clip) {
+      clip.onended = null;
+      clip.pause();
+      URL.revokeObjectURL(clip.src);
+      clip = null;
+    }
+    preview.textContent = '试听一句';
+  }
+  preview.onclick = async () => {
+    if (audition) {
+      stopPreview();
+      return message('已停止试听，已发出的请求仍可能计费。');
+    }
+    const task = audition = new AbortController();
+    try {
+      if (!clip) {
+        const settings = config();
+        message('正在合成试听句…');
+        preview.textContent = '取消试听';
+        const blob = await synthesize(settings, example, task.signal);
+        if (task !== audition) return;
+        clip = new Audio(URL.createObjectURL(blob));
+        clip.volume = Math.min(1, Number(volume.value) / unityLevel);
+        clip.muted = volume.value === '0';
+        clip.playbackRate = +rate.value;
+        clip.onended = () => {
+          audition = null;
+          preview.textContent = '再听一次';
+          message('试听完成。可修改风格再试，或保存后播放正文。');
+        };
+      }
+      preview.textContent = '停止试听';
+      await clip.play();
+      if (task === audition) message('试听中 · ' + example);
+    } catch (error) {
+      if (task !== audition) return;
+      if (error.name === 'NotAllowedError') {
+        audition = null;
+        preview.textContent = '播放试听';
+        return message('音频已就绪，请再点一次播放。');
+      }
+      stopPreview();
+      message(error.name === 'NotSupportedError' ? '无法播放，请确认接口返回 MP3' : error.message, true);
+    }
+  };
+
+  function open() {
+    if (playing) stop();
+    endpoint.value = saved.url;
+    modelId.value = saved.model;
+    voiceId.value = saved.voice;
+    style.value = saved.instructions;
+    key.value = '';
+    forget.hidden = !active && saved === defaults;
+    reflect();
+    panel.showModal();
+    panel.querySelector('.apiFields').scrollTop = 0;
+  }
+  function clearSession() {
+    active = null;
+    key.value = '';
+    stopPreview();
+  }
+  function resetSound() {
+    clearSession();
+    if (model.value === '3') {
+      stop();
+      setModel('0');
+      selectSound();
+    }
+  }
+  for (const b of presets) b.onclick = () => {
+    style.value = b.dataset.style === style.value ? '' : b.dataset.style;
+    style.dispatchEvent(new Event('input', {bubbles:true}));
+  };
+  panel.oninput = event => {
+    stopPreview();
+    if (event.target === endpoint) key.value = '';
+    reflect();
+  };
+  el('applyAPI').onclick = () => {
+    let settings;
+    try { settings = config(); } catch (error) { return message(error.message, true); }
+    const {url, model, voice, instructions} = settings;
+    saved = {url, model, voice, instructions};
+    remember(pref, JSON.stringify(saved));
+    // Reload always lands on free recordings, not an unconfigured paid source.
+    remember('readerModel', '0');
+    if (!active || Object.keys(settings).some(k => settings[k] !== active[k])) {
+      clearSession();
+      active = {...settings, cache:new Map()};
+      setModel('3');
+      selectSound();
+    }
+    panel.close();
+    closeDrawer();
+    revealBars();
+    ui('已启用自定义 API，点播放开始听', 'notice');
+  };
+  forget.onclick = () => {
+    try { localStorage.removeItem(pref); } catch {}
+    saved = defaults;
+    resetSound();
+    panel.close();
+  };
+  el('openAPI').onclick = open;
+  el('closeAPI').onclick = () => panel.close();
+  panel.onclose = () => { key.value = ''; stopPreview(); };
+  window.addEventListener('pagehide', () => { panel.close(); resetSound(); });
+  function reflectSelection(enabled) {
+    if (!enabled) clearSession();
+    el('openAPI').toggleAttribute('data-enabled', enabled);
+    el('openAPI').querySelector('span').textContent = enabled ? '已启用' : '未启用';
+    el('recordingSummary').parentElement.hidden = enabled;
+    el('apiSummary').hidden = !enabled;
+    if (enabled) el('apiCurrent').textContent = active.model + ' · ' + active.voice;
+  }
+  return {open, reflectSelection, request, get voice() { return active?.voice; }};
+})();
 
 // The chapter meter is independent of the seek thumb and the playback chapter.
 const generationMeter = el('generationMeter');
@@ -2028,11 +2345,16 @@ window.addEventListener('resize', closePicker);
 window.addEventListener('blur', closePicker);
 
 const setVoiceChoices = bindPicker(voice);
-bindPicker(model, el('voiceName'))([
+const setModelChoices = bindPicker(model, el('voiceName'));
+const models = [
   ['0', 'MiniMax Speech 2.8 Turbo', 'MiniMax'],
   ...recorded ? [] : [['1', 'ElevenLabs TTS v3', 'ElevenLabs']],
-  ['2', '浏览器中文朗读', '系统朗读']
-], readPreference('readerModel'));
+  ['2', '浏览器中文朗读', '系统朗读'],
+  ...speechAPI ? [['3', '自定义 API', '自定义']] : []
+];
+function setModel(value) { setModelChoices(models, value); }
+const preferredModel = readPreference('readerModel');
+setModel(preferredModel === '3' ? '0' : preferredModel);
 bindPicker(rate)([.75,1,1.15,1.25,1.5,1.75,2].map(r => [String(r), r+'×']), rate.value, 1);
 
 let objectURL, load, primed, resumeAt = 0;
@@ -2089,7 +2411,14 @@ function selectSound(voiceId) {
   chooseVoice(voiceId);
   go(c, p, start, true, startOffset());
 }
-model.onchange = () => { remember('readerModel', model.value); selectSound(); };
+model.onchange = () => {
+  if (model.value === '3') {
+    setModel(String(selection.model));
+    return speechAPI.open();
+  }
+  remember('readerModel', model.value);
+  selectSound();
+};
 voice.onchange = () => { remember('readerVoice:' + model.value, voice.value); selectSound(voice.value); };
 chooseVoice();
 
@@ -2097,7 +2426,7 @@ chooseVoice();
 // paid lookahead here. Keep one shared audio element for Android media controls.
 function primeNext() {
   const index = current() + 1, s = selection;
-  if (!playing || !s.ready.has(index) || (primed?.index === index && primed.s === s)) return;
+  if (!playing || s.model === 3 || !s.ready.has(index) || (primed?.index === index && primed.s === s)) return;
   const item = {index, s};
   primed = item;
   item.result = (async () => {
@@ -2209,12 +2538,12 @@ function fail(error) {
   if (error.needsSettings) relayClient?.settings(true);
 }
 async function run() {
-  if (playing) return;
+  if (playing || el('apiSettings')?.open) return;
   if (finished) return go(0, 0, true);
   unlockVolume();
   const s = selection, index = current(), t = ++token;
   playing = true;
-  const loading = recorded ? '正在加载录音' : s.ready.has(index) ? '正在读取缓存' : '本段生成中';
+  const loading = recorded && s.model === 0 ? '正在加载录音' : s.ready.has(index) ? '正在读取缓存' : '本段生成中';
   ui(loading, 'busy');
   if (s.model === 2) {
     if (!window.speechSynthesis) return fail(Error('浏览器不支持朗读'));
@@ -2241,7 +2570,7 @@ async function run() {
     } catch (error) {
       if (job.signal.aborted || t !== token) return;
       job.transfer = null;
-      if (attempt >= 4 || !(retryable(error) || error.name === 'NotSupportedError')) return fail(error);
+      if (s.model === 3 || attempt >= 4 || !(retryable(error) || error.name === 'NotSupportedError')) return fail(error);
       if (job.started) resumeAt = audio.currentTime;
       job.started = false;
       job.complete = false;

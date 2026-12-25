@@ -1,0 +1,33 @@
+<dialog id="apiSettings" aria-labelledby="apiTitle">
+  <div class="row apiHeader">
+    <div><h2 id="apiTitle" class="serif">API 接口设置</h2><small>OpenAI 兼容 · 语音合成</small></div>
+    <button id="closeAPI" aria-label="关闭 API 设置" autofocus>×</button>
+  </div>
+  <div class="apiFields">
+    <label for="apiEndpoint">接口地址</label>
+    <input id="apiEndpoint" type="url" dir="ltr" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="512" aria-describedby="apiDestination">
+    <small id="apiDestination"></small>
+    <label for="apiKey">API Key</label>
+    <input id="apiKey" type="password" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="粘贴限额密钥" maxlength="2048" aria-describedby="apiPrivacy">
+    <div class="apiPair">
+      <label>语音模型<input id="apiModel" list="apiModels" dir="ltr" placeholder="模型 ID" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+      <label>音色<input id="apiVoice" list="apiVoices" dir="ltr" placeholder="音色 ID" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+    </div>
+    <datalist id="apiModels"><option value="gpt-4o-mini-tts"></option><option value="tts-1"></option><option value="tts-1-hd"></option></datalist>
+    <datalist id="apiVoices"><option value="alloy"></option><option value="coral"></option><option value="nova"></option><option value="onyx"></option><option value="sage"></option><option value="shimmer"></option></datalist>
+    <label for="apiStyle">朗读风格 <small>可选</small></label>
+    <div id="apiPresets" role="group" aria-label="风格示例">
+      <button data-style="用温暖轻柔的中文娓娓道来，语速稍慢，句尾自然收音。">温柔陪伴</button>
+      <button data-style="像一位耐心的老师，用清晰、沉稳的普通话讲解，突出关键词，遇到术语稍作停顿。">专业讲解</button>
+      <button data-style="像讲故事一样自然旁白，语调有起伏，转折处留白，保持轻松的节奏。">故事旁白</button>
+    </div>
+    <textarea id="apiStyle" rows="3" maxlength="800" placeholder="例如：像深夜电台主持人，声音低沉，停顿舒缓。" aria-describedby="apiStyleHint"></textarea>
+    <small id="apiStyleHint">可直接改写。模型不支持 instructions 时请留空。</small>
+    <p id="apiPrivacy">密钥仅在本页使用，刷新即清除；其他设置保存在本机。试听和播放会将密钥与文本直接发到上方接口，可能按段计费。请只用可信且允许跨域的接口。</p>
+    <button id="forgetAPI">清除配置与密钥</button>
+  </div>
+  <div class="apiFooter">
+    <div id="apiFeedback" role="status" aria-live="polite"></div>
+    <div class="row"><button id="previewAPI">试听一句</button><button id="applyAPI">保存并启用</button></div>
+  </div>
+</dialog>

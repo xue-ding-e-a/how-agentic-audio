@@ -15,6 +15,7 @@
     "test:book:browser": "node test-book-browser.cjs",
     "build:live": "node build-live.cjs",
     "build:pages": "node build-recorded.cjs",
+    "test:api": "node test-speech-api.cjs",
     "test:recorded": "node test-recorded.cjs",
     "preview:mobile": "node make-mobile.cjs http://127.0.0.1:18920",
     "build:mobile": "node make-mobile.cjs",

@@ -1447,11 +1447,11 @@ function refreshDock(message,phase) {
   el('speed').textContent = rate.value+'×';
   const feedback = el('feedback');
   feedback.hidden = true;
-  if (message && ['busy','retry','error'].includes(phase)) {
+  if (message && ['busy','retry','error','notice'].includes(phase)) {
     const show = () => {
       feedback.textContent = message;
       feedback.hidden = false;
-      if (phase === 'error') feedbackTimer = setTimeout(() => feedback.hidden = true,6500);
+      if (phase === 'error' || phase === 'notice') feedbackTimer = setTimeout(() => feedback.hidden = true,phase === 'error' ? 6500 : 3200);
     };
     if (phase === 'busy') feedbackTimer = setTimeout(show,330); else show();
   }
@@ -1573,7 +1573,7 @@ const starts = book.map((_, i) => tracks.findIndex(t => t.chapter === i));
 const current = () => starts[c] + p;
 if (recorded) el('recordingSummary').textContent = `${book.length} 篇 · ${tracks.length} 段`;
 const localBase = 'http://127.0.0.1:17629';
-let selection, relayClient = null, queue, queueTimer, pageActive = true;
+let selection, relayClient = null, speechAPI = null, queue, queueTimer, pageActive = true;
 
 function readPreference(key) {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -1633,7 +1633,9 @@ function updateReady(s, indexes) {
 function chooseVoice(saved = readPreference('readerVoice:' + model.value)) {
   stopQueue();
   const m = +model.value;
-  setVoiceChoices(voiceChoices[m] || [['system', '跟随系统']], saved);
+  speechAPI?.reflectSelection(m === 3);
+  const options = m === 3 ? [[speechAPI.voice, speechAPI.voice]] : voiceChoices[m] || [['system', '跟随系统']];
+  setVoiceChoices(options, saved);
   voice.disabled = autoCache.disabled = recorded || m === 2;
   selection = { model:m, voice:voice.value, ready:new Set() };
   updateReady(selection, tracks.map((_, i) => i).filter(i => sampleName(selection, i)));
@@ -1666,6 +1668,7 @@ async function refreshCache(s, signal) {
   return progress.blocked;
 }
 async function requestAudio(s, index, signal) {
+  if (s.model === 3) return speechAPI.request(s, index, signal);
   const sample = sampleName(s, index);
   if (recorded) {
     const response = await fetch('./' + sample, {signal});
@@ -2157,11 +2160,16 @@ window.addEventListener('resize', closePicker);
 window.addEventListener('blur', closePicker);
 
 const setVoiceChoices = bindPicker(voice);
-bindPicker(model, el('voiceName'))([
+const setModelChoices = bindPicker(model, el('voiceName'));
+const models = [
   ['0', 'MiniMax Speech 2.8 Turbo', 'MiniMax'],
   ...recorded ? [] : [['1', 'ElevenLabs TTS v3', 'ElevenLabs']],
-  ['2', '浏览器中文朗读', '系统朗读']
-], readPreference('readerModel'));
+  ['2', '浏览器中文朗读', '系统朗读'],
+  ...speechAPI ? [['3', '自定义 API', '自定义']] : []
+];
+function setModel(value) { setModelChoices(models, value); }
+const preferredModel = readPreference('readerModel');
+setModel(preferredModel === '3' ? '0' : preferredModel);
 bindPicker(rate)([.75,1,1.15,1.25,1.5,1.75,2].map(r => [String(r), r+'×']), rate.value, 1);
 
 let objectURL, load, primed, resumeAt = 0;
@@ -2218,7 +2226,14 @@ function selectSound(voiceId) {
   chooseVoice(voiceId);
   go(c, p, start, true, startOffset());
 }
-model.onchange = () => { remember('readerModel', model.value); selectSound(); };
+model.onchange = () => {
+  if (model.value === '3') {
+    setModel(String(selection.model));
+    return speechAPI.open();
+  }
+  remember('readerModel', model.value);
+  selectSound();
+};
 voice.onchange = () => { remember('readerVoice:' + model.value, voice.value); selectSound(voice.value); };
 chooseVoice();
 
@@ -2226,7 +2241,7 @@ chooseVoice();
 // paid lookahead here. Keep one shared audio element for Android media controls.
 function primeNext() {
   const index = current() + 1, s = selection;
-  if (!playing || !s.ready.has(index) || (primed?.index === index && primed.s === s)) return;
+  if (!playing || s.model === 3 || !s.ready.has(index) || (primed?.index === index && primed.s === s)) return;
   const item = {index, s};
   primed = item;
   item.result = (async () => {
@@ -2338,12 +2353,12 @@ function fail(error) {
   if (error.needsSettings) relayClient?.settings(true);
 }
 async function run() {
-  if (playing) return;
+  if (playing || el('apiSettings')?.open) return;
   if (finished) return go(0, 0, true);
   unlockVolume();
   const s = selection, index = current(), t = ++token;
   playing = true;
-  const loading = recorded ? '正在加载录音' : s.ready.has(index) ? '正在读取缓存' : '本段生成中';
+  const loading = recorded && s.model === 0 ? '正在加载录音' : s.ready.has(index) ? '正在读取缓存' : '本段生成中';
   ui(loading, 'busy');
   if (s.model === 2) {
     if (!window.speechSynthesis) return fail(Error('浏览器不支持朗读'));
@@ -2370,7 +2385,7 @@ async function run() {
     } catch (error) {
       if (job.signal.aborted || t !== token) return;
       job.transfer = null;
-      if (attempt >= 4 || !(retryable(error) || error.name === 'NotSupportedError')) return fail(error);
+      if (s.model === 3 || attempt >= 4 || !(retryable(error) || error.name === 'NotSupportedError')) return fail(error);
       if (job.started) resumeAt = audio.currentTime;
       job.started = false;
       job.complete = false;

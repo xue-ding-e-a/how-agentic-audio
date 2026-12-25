@@ -52,7 +52,14 @@ function selectSound(voiceId) {
   chooseVoice(voiceId);
   go(c, p, start, true, startOffset());
 }
-model.onchange = () => { remember('readerModel', model.value); selectSound(); };
+model.onchange = () => {
+  if (model.value === '3') {
+    setModel(String(selection.model));
+    return speechAPI.open();
+  }
+  remember('readerModel', model.value);
+  selectSound();
+};
 voice.onchange = () => { remember('readerVoice:' + model.value, voice.value); selectSound(voice.value); };
 chooseVoice();
 
@@ -60,7 +67,7 @@ chooseVoice();
 // paid lookahead here. Keep one shared audio element for Android media controls.
 function primeNext() {
   const index = current() + 1, s = selection;
-  if (!playing || !s.ready.has(index) || (primed?.index === index && primed.s === s)) return;
+  if (!playing || s.model === 3 || !s.ready.has(index) || (primed?.index === index && primed.s === s)) return;
   const item = {index, s};
   primed = item;
   item.result = (async () => {
@@ -172,12 +179,12 @@ function fail(error) {
   if (error.needsSettings) relayClient?.settings(true);
 }
 async function run() {
-  if (playing) return;
+  if (playing || el('apiSettings')?.open) return;
   if (finished) return go(0, 0, true);
   unlockVolume();
   const s = selection, index = current(), t = ++token;
   playing = true;
-  const loading = recorded ? '正在加载录音' : s.ready.has(index) ? '正在读取缓存' : '本段生成中';
+  const loading = recorded && s.model === 0 ? '正在加载录音' : s.ready.has(index) ? '正在读取缓存' : '本段生成中';
   ui(loading, 'busy');
   if (s.model === 2) {
     if (!window.speechSynthesis) return fail(Error('浏览器不支持朗读'));
@@ -204,7 +211,7 @@ async function run() {
     } catch (error) {
       if (job.signal.aborted || t !== token) return;
       job.transfer = null;
-      if (attempt >= 4 || !(retryable(error) || error.name === 'NotSupportedError')) return fail(error);
+      if (s.model === 3 || attempt >= 4 || !(retryable(error) || error.name === 'NotSupportedError')) return fail(error);
       if (job.started) resumeAt = audio.currentTime;
       job.started = false;
       job.complete = false;

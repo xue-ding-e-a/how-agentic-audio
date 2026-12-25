@@ -222,11 +222,11 @@ function refreshDock(message,phase) {
   el('speed').textContent = rate.value+'×';
   const feedback = el('feedback');
   feedback.hidden = true;
-  if (message && ['busy','retry','error'].includes(phase)) {
+  if (message && ['busy','retry','error','notice'].includes(phase)) {
     const show = () => {
       feedback.textContent = message;
       feedback.hidden = false;
-      if (phase === 'error') feedbackTimer = setTimeout(() => feedback.hidden = true,6500);
+      if (phase === 'error' || phase === 'notice') feedbackTimer = setTimeout(() => feedback.hidden = true,phase === 'error' ? 6500 : 3200);
     };
     if (phase === 'busy') feedbackTimer = setTimeout(show,330); else show();
   }

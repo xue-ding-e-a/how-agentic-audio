@@ -66,15 +66,25 @@ function build(relay = '', recorded = false) {
   const cache = read('reader-cache.js')
     .replace('__RECORDED__', String(recorded))
     .replace('__VOICE_CHOICES__', JSON.stringify(recorded ? [[voices[0][0]]] : voices));
-  const transport = relay ? read('mobile-ui.js').replace('__RELAY__', relay) : '';
+  const transport = recorded ? read('speech-api.js') : relay ? read('mobile-ui.js').replace('__RELAY__', relay) : '';
   if (html.includes('// cues:start')) html = section(html, '// cues:start', '// cues:end', read('reading-cues.js'));
   const status = read('generation-status.js');
   html = section(html, '// player:start', '// player:end', [cache, transport, status, read('voice-picker.js'), read('stream-player.js')].join('\n'));
   if (recorded) {
+    html = html.replace('<!-- cloud settings -->', `<button id="openAPI" class="settingRow" aria-haspopup="dialog" aria-controls="apiSettings">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>
+      API 接口设置<span>未启用</span>
+      <svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+    </button>`)
+      .replace('</style>', () => read('speech-api.css') + '</style>')
+      .replace('</main>', () => read('speech-api.html') + '</main>');
     html = section(html, '<!-- generation:start -->', '<!-- generation:end -->',
-      '<p>在线版提供 MiniMax 有声男声全书录音，无需密钥。按段加载，播放时会预读下一段。也可选择浏览器中文朗读，声音由设备提供。</p>');
+      `<p>在线版提供 MiniMax 有声男声全书录音，无需密钥。按段加载，播放时会预读下一段。也可选择浏览器中文朗读，声音由设备提供。</p>
+      <p>在「API 接口设置」中可用自己的语音模型和风格试听。启用后从播放的段落开始逐段合成，连续播放会继续计费，不会提前生成。切换到其他声音或刷新会清除密钥。已发出的请求仍可能计费。</p>`);
     html = html.replace('<!-- recording summary -->', `<section class="settingCard" aria-label="全书录音"><h3 class="serif">全书录音</h3>
-        <p id="recordingSummary"></p><small>AI 合成 · 按段加载，无需密钥</small></section>`);
+        <p id="recordingSummary"></p><small>AI 合成 · 按段加载，无需密钥</small></section>
+      <section id="apiSummary" class="settingCard" aria-label="自定义 API" hidden><h3 class="serif">自定义 API</h3>
+        <p id="apiCurrent"></p><small>连续播放将逐段调用接口，可能计费。切换语音模型或刷新可清除密钥。</small></section>`);
   }
   html = html.replace('__BOOK__', () => book);
   if (/sk-[a-zA-Z0-9]{20}/.test(html)) throw Error('private data');

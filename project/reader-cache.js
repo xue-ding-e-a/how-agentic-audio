@@ -10,7 +10,7 @@ const starts = book.map((_, i) => tracks.findIndex(t => t.chapter === i));
 const current = () => starts[c] + p;
 if (recorded) el('recordingSummary').textContent = `${book.length} 篇 · ${tracks.length} 段`;
 const localBase = 'http://127.0.0.1:17629';
-let selection, relayClient = null, queue, queueTimer, pageActive = true;
+let selection, relayClient = null, speechAPI = null, queue, queueTimer, pageActive = true;
 
 function readPreference(key) {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -70,7 +70,9 @@ function updateReady(s, indexes) {
 function chooseVoice(saved = readPreference('readerVoice:' + model.value)) {
   stopQueue();
   const m = +model.value;
-  setVoiceChoices(voiceChoices[m] || [['system', '跟随系统']], saved);
+  speechAPI?.reflectSelection(m === 3);
+  const options = m === 3 ? [[speechAPI.voice, speechAPI.voice]] : voiceChoices[m] || [['system', '跟随系统']];
+  setVoiceChoices(options, saved);
   voice.disabled = autoCache.disabled = recorded || m === 2;
   selection = { model:m, voice:voice.value, ready:new Set() };
   updateReady(selection, tracks.map((_, i) => i).filter(i => sampleName(selection, i)));
@@ -103,6 +105,7 @@ async function refreshCache(s, signal) {
   return progress.blocked;
 }
 async function requestAudio(s, index, signal) {
+  if (s.model === 3) return speechAPI.request(s, index, signal);
   const sample = sampleName(s, index);
   if (recorded) {
     const response = await fetch('./' + sample, {signal});
