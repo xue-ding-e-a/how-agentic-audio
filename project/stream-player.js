@@ -128,6 +128,8 @@ async function loadAudio(job, s, index) {
   const stream = live && !resumeAt && !job.seekCue && !job.useBlob && r.body && window.MediaSource?.isTypeSupported('audio/mpeg');
   if (stream) {
     const ms = new MediaSource(), opened = once(ms, 'sourceopen', signal);
+    // Keep a bounded copy only for post-stream cue analysis, not playback.
+    let chunks = [], size = 0;
     attach(ms);
     await opened;
     if (signal.aborted) return;
@@ -136,20 +138,25 @@ async function loadAudio(job, s, index) {
       const {done, value} = await reader.read();
       if (signal.aborted) return;
       if (done) break;
+      size += value.byteLength;
+      if (size > 5000000) chunks = null;
+      else chunks.push(value);
       sb.appendBuffer(value);
       await once(sb, 'updateend', signal);
       if (!job.started && !job.seekCue && sb.buffered.length && sb.buffered.end(0) > .35) await begin(job);
     }
     if (signal.aborted) return;
     ms.endOfStream();
+    if (chunks) job.analysis = analyzeCues(new Blob(chunks, {type:'audio/mpeg'}), job);
   } else {
     const data = await r.blob();
     if (signal.aborted) return;
     if (data.size < 800) throw serviceError(502);
     attach(data);
-    job.analysis = analyzeCues(data);
+    job.analysis = analyzeCues(data, job);
   }
   job.complete = true;
+  if (job.started) syncAudioCue();
   job.transfer = null;
   updateTimeline();
   paintTransfer();

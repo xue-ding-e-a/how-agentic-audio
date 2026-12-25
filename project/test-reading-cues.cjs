@@ -47,19 +47,84 @@ test('实测停顿优先；无停顿时仍按时间单调前进', () => {
 });
 
 test('实时流不拿缓冲长度当总长，暂停时冻结，结束后按实际进度校准', () => {
-  const env = { ...api, audio:{addEventListener(){},currentTime:1,duration:1.1},
+  const env = { ...api, clearTimeout, audio:{addEventListener(){},currentTime:1,duration:1.1,readyState:2},
     playing:true, load:{started:true,complete:false}, model:{value:'0'} };
-  vm.runInNewContext(source + `\ncueBlock={total:52};showTimedCue=ratio=>globalThis.position=ratio`,env);
+  vm.runInNewContext(source + `\ncueBlock={total:52,cues:[{units:0},{units:13}]};showCue=i=>globalThis.position=i`,env);
   env.syncAudioCue();
-  assert.equal(env.position,.1);
-  env.audio.currentTime = 3;
+  assert.equal(env.position,0);
+  assert.equal(env.cueSeconds(1),2.5);
+  env.audio.currentTime = 3.1;
   env.audio.duration = 12;
   env.load.complete = env.audio.paused = true;
   env.syncAudioCue();
-  assert.equal(env.position,.1);
+  assert.equal(env.position,0);
   env.audio.paused=false;
   env.syncAudioCue();
-  assert.equal(env.position,.25);
+  assert.equal(env.cueSeconds(1),3);
+  assert.equal(env.position,1);
+});
+
+test('以录音实测时间切换，倍速只影响下次检查；卡顿、暂停、回跳不累积误差', () => {
+  let pending;
+  const env = {...api, audio:{addEventListener(){},currentTime:1,duration:180,readyState:4,playbackRate:2},
+    playing:true, load:{started:true,complete:true}, model:{value:'0'},
+    setTimeout(fn,ms){ pending = {fn,ms}; return 5; }, clearTimeout(){ pending = null; }};
+  vm.runInNewContext(source+`\ncueBlock={cues:[{},{},{},{}],starts:[0,1300,4570,8040]};showCue=i=>globalThis.position=i`,env);
+  env.syncAudioCue();
+  assert.ok(Math.abs(pending.ms-150)<.01);
+  pending.fn();
+  assert.equal(env.position,0,'elapsed wall time is not playback progress');
+  env.audio.duration = 21.528;
+  env.audio.currentTime = 1.3;
+  pending.fn();
+  assert.equal(env.position,1);
+  env.audio.currentTime = 8.04;
+  env.syncAudioCue();
+  assert.equal(env.position,3);
+  assert.equal(pending,null);
+  env.audio.currentTime = 4.569;
+  env.audio.playbackRate = .75;
+  env.syncAudioCue();
+  assert.equal(env.position,1);
+  env.audio.paused = true;
+  env.audio.currentTime = 5;
+  pending.fn();
+  assert.equal(env.position,1);
+  assert.equal(pending,null);
+});
+
+test('音频指纹不匹配不套用原录音时间；高清缓存补偿编码偏移，过期分析不能覆盖新段', async () => {
+  const raw = new Blob(['test recording']);
+  const digest = require('node:crypto').createHash('sha256').update('test recording').digest('hex');
+  const env = {...api, recorded:false, window:{crypto}, crypto, selection:{}, sampleName:()=>'', current:()=>0,
+    c:0,p:0, book:[{parts:[{key:'key'}]}], playing:false, model:{value:'0'},clearTimeout,
+    load:new AbortController(), block:{cues:[{},{}]},recordingCues:{'0:key':{starts:[0,1300],local:[digest,-46]}}};
+  vm.runInNewContext(source+'\ncueBlock=block',env);
+  await env.analyzeCues(new Blob(['other']),env.load);
+  assert.equal(env.block.starts,undefined);
+  const stale = env.analyzeCues(raw,env.load);
+  env.load = new AbortController();
+  await stale;
+  assert.equal(env.block.starts,undefined);
+  await env.analyzeCues(raw,env.load);
+  assert.deepEqual(Array.from(env.block.starts),[0,1254]);
+});
+
+test('系统朗读收到逐词事件后按真实位置切换，不再叠加估算定时器', () => {
+  let timer;
+  const env = {...api, playing:true, token:1,performance:{now:()=>1000}, clearTimeout,
+    setInterval(fn){timer=fn; return 1;}, clearInterval(){timer=null;}};
+  vm.runInNewContext(source+`\ncueBlock={cues:splitCues('第一，第二，第三。'),start:0};showCue=i=>globalThis.position=i`,env);
+  const u = {rate:1};
+  env.trackSpeech(u,1);
+  u.onstart();
+  u.onboundary({name:'word',charIndex:3});
+  assert.equal(env.position,1);
+  assert.equal(timer,null);
+  u.onboundary({name:'word',charIndex:0});
+  assert.equal(env.position,1);
+  u.onboundary({name:'word',charIndex:6});
+  assert.equal(env.position,2);
 });
 
 const playwright = process.env.PLAYWRIGHT_CORE || path.join(__dirname,'tests/node_modules/playwright-core');

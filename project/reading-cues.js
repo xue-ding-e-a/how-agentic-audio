@@ -31,6 +31,9 @@ function splitCues(text) {
   });
 }
 
+// Reuse the exact same splitter for the offline alignment build.
+if (typeof module !== 'undefined') module.exports = {splitCues};
+
 // Match likely punctuation to nearby silences, in order. There needn't be
 // a pause for every delimiter, and speakers can pause inside a phrase as well.
 function cueTimings(cues, samples, sampleRate) {
@@ -74,8 +77,11 @@ function cueTimings(cues, samples, sampleRate) {
   return times;
 }
 
-let chapterCues, cueBlock, speechTimer, followCue = true;
-function stopCue() { clearInterval(speechTimer); }
+let chapterCues, cueBlock, speechTimer, cueTimer, followCue = true;
+function stopCue() {
+  clearInterval(speechTimer);
+  clearTimeout(cueTimer);
+}
 function resetCue() {
   if (!cueBlock) return;
   const active = cueBlock.cues[cueBlock.index];
@@ -177,11 +183,13 @@ function focusText(instant = false) {
 // Native vertical panning cancels the pointer. A sideways catalog swipe should
 // not disable tracking, nor should it need a second per-move listener.
 function browseText() { followCue = false; reflectFollow(); }
-pages.addEventListener('pointercancel', browseText, {passive:true});
-pages.addEventListener('wheel', browseText, {passive:true});
-pages.addEventListener('pointermove', e => {
-  if (e.pointerType === 'mouse' && e.buttons && followCue) browseText();
-}, {passive:true});
+if (typeof document !== 'undefined') {
+  pages.addEventListener('pointercancel', browseText, {passive:true});
+  pages.addEventListener('wheel', browseText, {passive:true});
+  pages.addEventListener('pointermove', e => {
+    if (e.pointerType === 'mouse' && e.buttons && followCue) browseText();
+  }, {passive:true});
+}
 function showCue(index, follow = followCue) {
   const block = cueBlock;
   if (index === block.index) return;
@@ -196,37 +204,78 @@ function showCue(index, follow = followCue) {
   for (const span of next.spans) span.className = 'reading-cue';
   block.index = index;
 }
-function cueFraction(index) {
-  return cueBlock.times?.[index] ?? cueBlock.cues[index].units / cueBlock.total;
+function cueSeconds(index) {
+  // Measured starts are absolute media times, independent of playbackRate,
+  // MP3 padding and the browser's estimate of the total duration.
+  if (cueBlock.starts) return cueBlock.starts[index]/1000;
+  const duration = load?.complete && Number.isFinite(audio.duration) && audio.duration > 0
+    ? audio.duration : cueBlock.total / 5.2;
+  return duration * (cueBlock.times?.[index] ?? cueBlock.cues[index].units / cueBlock.total);
 }
-function showTimedCue(fraction) {
-  const { cues } = cueBlock;
-  let i = 0;
-  while (i + 1 < cues.length && fraction >= cueFraction(i+1)) i++;
-  showCue(i);
+function cueAt(seconds) {
+  let lo = 0, hi = cueBlock.cues.length;
+  while (lo+1 < hi) {
+    const mid = (lo+hi) >> 1;
+    if (cueSeconds(mid) <= seconds) lo = mid;
+    else hi = mid;
+  }
+  return lo;
 }
 function syncAudioCue() {
+  clearTimeout(cueTimer);
   if (!playing || !cueBlock || model.value === '2' || !load?.started || audio.paused) return;
-  // A live MediaSource can report only the buffered portion or Infinity.
-  const seconds = load.complete && Number.isFinite(audio.duration) && audio.duration > 0
-    ? audio.duration : cueBlock.total / 5.2;
-  showTimedCue(audio.currentTime / seconds);
+  const index = cueAt(audio.currentTime);
+  showCue(index);
+  // timeupdate alone can arrive a quarter second late. Wake at the next
+  // boundary, then read the actual media clock; never advance on a timer.
+  if (document.hidden || audio.seeking || audio.readyState < 3 || index+1 >= cueBlock.cues.length) return;
+  const wait = (cueSeconds(index+1) - audio.currentTime) * 1000 / audio.playbackRate;
+  cueTimer = setTimeout(syncAudioCue, Math.max(12, wait));
 }
-for (const event of ['timeupdate','playing','seeked','durationchange']) audio.addEventListener(event, syncAudioCue);
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && playing) {
-    syncAudioCue();
-    if (followCue && cueBlock) focusText();
+if (typeof document !== 'undefined') {
+  for (const event of ['timeupdate','playing','seeked','durationchange','ratechange']) audio.addEventListener(event, syncAudioCue);
+  for (const event of ['waiting','pause','seeking','ended','emptied']) audio.addEventListener(event, () => clearTimeout(cueTimer));
+  document.addEventListener('visibilitychange', () => {
+    clearTimeout(cueTimer);
+    if (!document.hidden && playing) {
+      syncAudioCue();
+      if (followCue && cueBlock) focusText();
+    }
+  });
+}
+async function analyzeCues(blob, job) {
+  const block = cueBlock;
+  const row = recordingCues[model.value + ':' + book[c].parts[p].key];
+  const valid = () => block === cueBlock && job === load && !job.signal.aborted;
+  if (!block || block.cues.length < 2) return;
+  let bytes;
+  if (row && row.starts.length === block.cues.length) {
+    // Static tracks are checked at build time. A cache may contain another
+    // take of the same text, so match its bytes before using the time map.
+    let shift = recorded || sampleName(selection, current()) ? 0 : null;
+    if (shift === null && window.crypto?.subtle && blob.size <= 5000000) {
+      try {
+        bytes = await blob.arrayBuffer();
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+        const id = Array.from(digest, n => n.toString(16).padStart(2,'0')).join('');
+        if (id === row.sha256) shift = 0;
+        else if (id === row.local?.[0]) shift = row.local[1];
+      } catch { /* Unidentified recording: use waveform analysis below. */ }
+    }
+    if (!valid()) return;
+    if (shift !== null) {
+      block.starts = shift ? row.starts.map((t,i) => i ? t+shift : 0) : row.starts;
+      syncAudioCue();
+      return;
+    }
   }
-});
-async function analyzeCues(blob) {
-  const block = cueBlock, Context = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  if (!Context || !block || document.hidden || block.cues.length < 2 || blob.size > 5000000) return;
+  const Context = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!Context || document.hidden || blob.size > 5000000) return;
   try {
     // Downsample only this recording, off the playback path. Never fetch it again.
     const context = new Context(1, 1, 8000);
-    const buffer = await context.decodeAudioData(await blob.arrayBuffer());
-    if (block !== cueBlock || document.hidden) return;
+    const buffer = await context.decodeAudioData(bytes || await blob.arrayBuffer());
+    if (!valid()) return;
     block.times = cueTimings(block.cues, buffer.getChannelData(0), buffer.sampleRate);
     syncAudioCue();
   } catch { /* Fall back to the media clock when decoding isn't available. */ }
@@ -235,21 +284,28 @@ function trackSpeech(utterance, t) {
   stopCue();
   const { cues, total, start:first } = cueBlock;
   showCue(first);
-  let start = performance.now(), anchor = cues[first].units;
+  let start, anchor = cues[first].units, lastBoundary = -1;
   utterance.onstart = () => { start = performance.now(); };
   utterance.onboundary = event => {
-    if (t !== token || !playing || !Number.isInteger(event.charIndex)) return;
+    if (t !== token || !playing || !Number.isInteger(event.charIndex) || event.charIndex < lastBoundary) return;
+    lastBoundary = event.charIndex;
     const position = cues[first].offset + event.charIndex;
     let i = first;
     while (i + 1 < cues.length && cues[i+1].offset <= position) i++;
     showCue(i);
     start = performance.now();
-    anchor = cues[i].units;
+    // Do not let guessed speed run ahead of real word callbacks.
+    if (event.name === 'word') clearInterval(speechTimer);
+    const cue = cues[i];
+    anchor = cue.units + (cue.end-cue.units) * (position-cue.offset)/cue.text.length;
   };
   // Some system voices report only sentence boundaries, or none at all.
   speechTimer = setInterval(() => {
-    if (t !== token || !playing) return;
+    if (t !== token || !playing || start == null) return;
     const elapsed = (performance.now() - start) / 1000;
-    showTimedCue((anchor + elapsed * 5.2 * utterance.rate) / total);
+    const progress = Math.min(total, anchor + elapsed * 5.2 * utterance.rate);
+    let i = cueBlock.index;
+    while (i+1 < cues.length && progress >= cues[i+1].units) i++;
+    showCue(i);
   }, 150);
 }

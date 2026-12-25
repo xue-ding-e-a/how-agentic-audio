@@ -1,5 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const {createHash} = require('node:crypto');
+const {splitCues} = require('./reading-cues.js');
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
 function section(html, start, end, text) {
   const a = html.indexOf(start), b = html.indexOf(end, a + start.length);
@@ -16,11 +18,39 @@ function sheet(id, title, content) {
     .replace('__CLOSE__', 'close' + id[0].toUpperCase() + id.slice(1))
     .replace('__CONTENT__', () => content.trimEnd());
 }
+function cueSheet(book, recorded) {
+  const source = JSON.parse(read('recording-cues.json'));
+  const result = {};
+  function add(file, {s,key}, model) {
+    const row = source[file];
+    const id = model+':'+key;
+    const count = s.split('\n').flatMap(splitCues).length;
+    if (row?.key !== key || !Number.isSafeInteger(row.ms) || !/^[0-9a-f]{64}$/.test(row.sha256) ||
+        row.local && (!/^[0-9a-f]{64}$/.test(row.local[0]) || !Number.isSafeInteger(row.local[1])) ||
+        row.starts.length !== count || row.starts[0] !== 0 ||
+        row.starts.some((t,i) => !Number.isSafeInteger(t) || t>=row.ms || i>0 && t<=row.starts[i-1])) {
+      throw Error('Missing or stale cue sheet: '+file);
+    }
+    // The deployed MP3 and the bundled samples must match the recording
+    // analyzed offline. A generated cache is identified at playback instead.
+    if (recorded || !file.startsWith('audio/')) {
+      const bytes = fs.readFileSync(path.join(__dirname, recorded ? '..' : 'pages', file));
+      if (createHash('sha256').update(bytes).digest('hex') !== row.sha256) throw Error('Re-align '+file);
+    }
+    result[id] = recorded ? {starts:row.starts} : {starts:row.starts,sha256:row.sha256,local:row.local};
+  }
+  book.forEach(({parts},c) => parts.forEach((part,p) => {
+    add(c === 0 && p < 2 ? `0-0-${p}.mp3` : `audio/${part.key}.mp3`, part, 0);
+  }));
+  if (!recorded) add('1-0-0.mp3',book[0].parts[0],1);
+  return JSON.stringify(result).replaceAll('<','\\u003c');
+}
 function build(relay = '', recorded = false) {
   if (recorded && relay) throw Error('The recorded edition does not use a relay');
   const book = require('./book.cjs').buildBook();
   const cover = fs.readFileSync(path.join(__dirname, 'reader-landscape.webp')).toString('base64');
   let html = read('reader-template.html')
+    .replace('__RECORDING_CUES__', () => cueSheet(JSON.parse(book),recorded))
     .replace('__READER_VIEW__', () => read('reader-view.html'))
     .replace('__READER_STYLE__', () => read('reader-view.css').replace('__COVER__', 'data:image/webp;base64,' + cover) + '\n' + read('book.css'))
     .replace('__READER_CONTROLS__', () => read('reader-controls.js'))

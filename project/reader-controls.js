@@ -278,12 +278,12 @@ document.addEventListener('visibilitychange', () => document.hidden ? stopTimeli
 function seekToCue(index) {
   // Round up to the next millisecond so a truncated media clock doesn't
   // immediately light up the preceding sentence at this exact boundary.
-  audio.currentTime = Math.min(audio.duration - .001, Math.ceil(audio.duration * cueFraction(index) * 1000) / 1000);
+  audio.currentTime = Math.min(audio.duration - .001, Math.ceil(cueSeconds(index) * 1000) / 1000);
 }
 function seekSeconds(t) {
   if (!timedAudio()) return;
   audio.currentTime = Math.max(0, Math.min(audio.duration-.01,t));
-  if (cueBlock) showTimedCue(audio.currentTime/audio.duration);
+  if (cueBlock) showCue(cueAt(audio.currentTime));
   updateTimeline();
 }
 el('backward').onclick = () => timedAudio() ? seekSeconds(audio.currentTime-10) : step(-1);
@@ -305,10 +305,7 @@ function previewPosition() {
   const label = scrub.timed ? formatTime(v) : `第 ${v+1} 段`;
   let text = '';
   if (scrub.timed && cueBlock && scrub.job === load) {
-    const block = cueBlock, fraction = v / audio.duration;
-    let i = 0;
-    while (i+1<block.cues.length && fraction >= cueFraction(i+1)) i++;
-    text = block.cues[i].text;
+    text = cueBlock.cues[cueAt(v)].text;
   } else text = book[scrub.chapter].parts[v]?.s || '';
   el('previewAt').textContent = el('elapsed').textContent = label;
   el('previewLabel').textContent = book[scrub.chapter].title;
