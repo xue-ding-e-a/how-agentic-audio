@@ -67,8 +67,11 @@ async function check(browser) {
   const {x,y} = await midpoint(at(7));
   await page.touchscreen.tap(x,y);
   assert.equal(await count(),0,'one tap must not start playback');
+  // Even a second tap after the bars have started moving must pair normally.
+  await page.waitForFunction(()=>document.getElementById('dock').inert);
   await page.touchscreen.tap(x+4,y+2);
   assert.equal(await count(),1,'two touch taps must start only once');
+  assert.equal(await page.locator('#dock').evaluate(el=>el.inert),false,'double tap restores the bar state');
   assert.equal(await active.getAttribute('data-offset'),'110');
   assert.equal(await page.evaluate(()=>calls[0].text),book[0].parts[1].s.slice(110));
   await page.evaluate(()=>calls[0].onboundary({charIndex:calls[0].text.indexOf('框架 API')}));

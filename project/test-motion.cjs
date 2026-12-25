@@ -43,6 +43,34 @@ async function check(browser, width, height, reduced) {
     const el = document.querySelector('#catalogDrawer[open]');
     return el && !el.getAnimations().length && el.getBoundingClientRect().left === 0;
   });
+  // Scrub the actual compositor timeline, independent of the test device's FPS.
+  async function checkSlide(name, opening) {
+    const result = await page.evaluate(({name,opening}) => {
+      const sheet = document.getElementById(name.toLowerCase()+'Drawer');
+      const reader = document.querySelector('.reader'), shade = document.getElementById('drawerShade');
+      document.getElementById((opening ? 'open' : 'close') + name).click();
+      const animations = [sheet,reader,shade].map(el=>el.getAnimations()[0]);
+      const duration = animations[0].effect.getTiming().duration;
+      const samples = [0,16.67,50,duration/2,duration-16.67,duration].map(time=>{
+        for (const a of animations) { a.pause(); a.currentTime=time; }
+        const x = el=>new DOMMatrixReadOnly(getComputedStyle(el).transform).m41;
+        const width = sheet.offsetWidth;
+        return [1-Math.abs(x(sheet))/width, Math.abs(x(reader))/(width*.14), +getComputedStyle(shade).opacity];
+      });
+      for (const a of animations) a.finish();
+      return samples;
+    }, {name,opening});
+    const progress = result.map(([x,drift,tint])=>{
+      assert.ok(Math.abs(x-drift)<.002 && Math.abs(x-tint)<.002,'panel, background and shade stay in sync');
+      return opening ? x : 1-x;
+    });
+    assert.ok(progress[1] > 0 && progress[1] < .06 && progress[2] < .25, 'ease out of rest');
+    assert.ok(progress[4] > .98 && progress.every((p,i)=>!i || p >= progress[i-1]),'settle without overshoot');
+    await page.waitForFunction(({name,opening})=>{
+      const el=document.getElementById(name.toLowerCase()+'Drawer');
+      return el.open===opening && !el.getAnimations().length;
+    },{name,opening});
+  }
   // Explicit input timestamps separate the finger's speed from test-runner load.
   async function release(opening, distances, pauseMs, expected) {
     const start = opening ? reader.x + 32 : 245, row = opening ? y : 30;
@@ -93,6 +121,15 @@ async function check(browser, width, height, reduced) {
   // Sample the actual transition, not just its final off-screen position.
   await page.evaluate(() => {
     window.slides = [];
+    const dock = document.querySelector('#dock');
+    document.querySelector('#pages').addEventListener('click', () => {
+      const click = performance.now();
+      const observer = new MutationObserver(() => {
+        window.tapDelay = performance.now() - click;
+        observer.disconnect();
+      });
+      observer.observe(dock, {attributes:true,attributeFilter:['inert']});
+    }, {capture:true,once:true});
     document.addEventListener('transitionstart', e => {
       if (e.propertyName !== 'transform' || !e.target.matches('#toolbar,#dock')) return;
       const bar = e.target, style = getComputedStyle(bar);
@@ -101,6 +138,8 @@ async function check(browser, width, height, reduced) {
   });
   await cue.tap();
   await bars(true);
+  const delay = await page.evaluate(()=>window.tapDelay);
+  assert.ok(delay < 240, `single tap waited ${delay}ms for a double tap`);
   assert.equal(await position(),initial);
   assert.equal(await page.evaluate(()=>!!window.spoken),false);
   await page.touchscreen.tap(play.x+play.width/2,play.y+play.height/2);
@@ -110,6 +149,29 @@ async function check(browser, width, height, reduced) {
     [true,false].map(hidden => [id,hidden,'1','visible'])).sort());
   assert.equal(await page.evaluate(()=>!!window.spoken),false);
   const tapMargin = () => page.touchscreen.tap(reader.x+10,y);
+  if (!reduced) {
+    // Reverse both bars in mid-flight; neither should reset to an endpoint.
+    await tapMargin();
+    const reversal = await page.evaluate(() => {
+      const bars = ['toolbar','dock'].map(id=>document.getElementById(id));
+      const positions = () => bars.map(bar=>bar.getBoundingClientRect().top - bar.offsetTop);
+      for (const bar of bars) {
+        const slide = bar.getAnimations().find(a=>a.transitionProperty==='transform');
+        slide.pause();
+        slide.currentTime = slide.effect.getTiming().duration/2;
+      }
+      const before = positions();
+      document.querySelector('#pages').dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1}));
+      return {before,after:positions()};
+    });
+    assert.ok(reversal.before[0] < 0 && reversal.before[1] > 0);
+    reversal.before.forEach((v,i)=>assert.ok(Math.abs(reversal.after[i]-v)<1));
+    await bars(false);
+    for (const name of ['Catalog','Playback']) {
+      await checkSlide(name,true);
+      await checkSlide(name,false);
+    }
+  }
   await tapMargin();
   await bars(true);
   await drag(true,true);

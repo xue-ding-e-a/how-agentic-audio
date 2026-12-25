@@ -17,8 +17,8 @@ const closeDrawer = (() => {
   const drift = value => `translate3d(${sign * value * width * PARALLAX}px,0,0)`;
   function place(value) {
     position = Math.max(0, Math.min(1, value));
-    drawer.style.transform = position === 1 ? '' : slide(position);
-    reader.style.transform = position && !motionOff() ? drift(position) : '';
+    drawer.style.transform = slide(position);
+    reader.style.transform = motionOff() ? '' : drift(position);
     shade.style.opacity = String(position);
   }
 
@@ -48,49 +48,44 @@ const closeDrawer = (() => {
     drawer = panel;
     sign = drawer === left ? 1 : -1;
     drawer.showModal();
-    const body = drawer.querySelector('.drawerBody');
-    body.scrollTop = 0;
-    if (drawer === left) {
-      const current = catalog.querySelector('[aria-current=true]');
-      if (current && current.getBoundingClientRect().bottom > body.getBoundingClientRect().bottom) {
-        body.scrollTop = current.getBoundingClientRect().top - body.getBoundingClientRect().top
-          - (body.clientHeight - current.offsetHeight) / 2;
-      }
-    }
     width = drawer.getBoundingClientRect().width;
+    const body = drawer.querySelector('.drawerBody');
+    const current = drawer === left && catalog.querySelector('[aria-current=true]');
+    let scroll = 0;
+    if (current) {
+      const item = current.getBoundingClientRect(), viewport = body.getBoundingClientRect();
+      const top = item.top - viewport.top + body.scrollTop;
+      if (top + item.height > viewport.height) scroll = top - (viewport.height - item.height) / 2;
+    }
+    body.scrollTop = scroll;
     trigger().setAttribute('aria-expanded', 'true');
     return true;
   }
 
-  // Sample the damped release once. All three compositor animations share the
-  // same progress; clip the first crossing so the panel never overshoots.
-  function pathTo(open, velocity) {
-    if (Math.abs(velocity) < MIN_THROW || (open - position) * velocity <= 0) {
-      return {values:[position, open], duration:open ? 340 : 240, easing:'cubic-bezier(.32,.72,0,1)'};
+  // Start gently from rest. On a flick, match the finger's speed with the
+  // initial Bézier slope (y1/x1), then coast to a stop without overshooting.
+  function releaseTiming(open, velocity) {
+    const remaining = Math.abs(open - position), distance = remaining * width;
+    const speed = (open ? velocity : -velocity) / 1000; // px/ms toward target
+    let duration = Math.max(100, (open ? 350 : 300) * Math.sqrt(remaining));
+    let easing = open ? 'cubic-bezier(.28,.10,.30,1)' : 'cubic-bezier(.36,.04,.34,1)';
+    if (speed > 0) {
+      duration = Math.min(duration, Math.max(80, 2.4 * distance / speed));
+      const y1 = Math.min(.9, .3 * speed * duration / distance);
+      easing = `cubic-bezier(.3,${y1},.4,1)`;
     }
-    const w = 2 * Math.PI / .5, decay = w * .85, freq = Math.sqrt(w*w - decay*decay);
-    const gap = position - open, b = (velocity / width + decay * gap) / freq;
-    const values = [position];
-    for (let i = 1; i < 65; i++) {
-      const t = i / 120;
-      const delta = Math.exp(-decay*t) * (gap * Math.cos(freq*t) + b * Math.sin(freq*t));
-      if (open ? delta >= -.001 : delta <= .001) break;
-      values.push(open + delta);
-    }
-    values.push(open);
-    return {values, duration:(values.length - 1) * 1000 / 120, easing:'linear'};
+    return {duration, easing, fill:'both'};
   }
   function settle(open, velocity = 0) {
     if (open ? !mount() : !drawer.open) return;
     freeze();
     target = open;
     if (motionOff() || Math.abs(open - position) * width < .6) return finish(open);
-    const {values, duration, easing} = pathTo(open, velocity);
-    const timing = {duration, easing, fill:'both'};
+    const timing = releaseTiming(open, velocity);
     animations = [
-      drawer.animate(values.map(value => ({transform:slide(value)})), timing),
-      reader.animate(values.map(value => ({transform:drift(value)})), timing),
-      shade.animate(values.map(opacity => ({opacity})), timing)
+      drawer.animate({transform:[slide(position),slide(open)]}, timing),
+      reader.animate({transform:[drift(position),drift(open)]}, timing),
+      shade.animate({opacity:[position,open]}, timing)
     ];
     const panel = animations[0];
     panel.onfinish = () => { if (animations[0] === panel) finish(open); };
@@ -141,8 +136,8 @@ const closeDrawer = (() => {
     sample(g, time, x);
     if (!g.locked) {
       // Follow the finger, not scroll events: the player also scrolls the text.
-      if (dy > 18 && dy > Math.abs(dx)) {
-        if (!drawer.open) setBarsHidden(false);
+      if (dy >= 12 && dy > Math.abs(dx)) {
+        if (!drawer.open) revealBars();
         return cancel();
       }
       if (Math.abs(dx) < START || dy > Math.abs(dx)) return;

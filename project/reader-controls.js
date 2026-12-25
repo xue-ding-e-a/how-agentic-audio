@@ -79,27 +79,30 @@ function playParagraph(target, offset = +target.dataset.offset) {
 }
 // Mobile browsers don't consistently emit dblclick. Pair completed taps only;
 // never start audio on touchend, which also finishes drawer swipes and pans.
-const tapWindow = 360;
+// Start responding early without shortening the time allowed for a double tap.
+const tapWindow = 360, singleTapDelay = 100;
 let touchInput = false, firstTap;
 function cancelTap() {
   clearTimeout(firstTap?.timer);
   firstTap = null;
 }
 function setBarsHidden(hidden) {
-  cancelTap();
   if (toolbar.inert !== hidden) toolbar.inert = dock.inert = hidden;
 }
-function toggleBars() { setBarsHidden(!toolbar.inert); }
-// Don't let a pending single tap hide the controls during another gesture.
+function revealBars() {
+  cancelTap();
+  setBarsHidden(false);
+}
+// A second press can stop the pending slide before the finger lifts.
 document.addEventListener('pointerdown', e => {
   touchInput = e.pointerType === 'touch' || e.pointerType === 'pen';
   if (!firstTap) return;
-  if (!touchInput || !e.isPrimary || firstTap.target !== paragraphTarget(e.target)) cancelTap();
+  if (!e.isPrimary || firstTap.touchInput !== touchInput || firstTap.target !== paragraphTarget(e.target)) cancelTap();
   else clearTimeout(firstTap.timer);
 }, {passive:true});
 pages.addEventListener('pointercancel', cancelTap, {passive:true});
 pages.addEventListener('wheel', e => {
-  if (!e.ctrlKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) setBarsHidden(false);
+  if (!e.ctrlKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) revealBars();
 }, {passive:true});
 document.addEventListener('keydown', e => {
   cancelTap();
@@ -137,12 +140,19 @@ pages.addEventListener('click', e => {
     if (e.isTrusted && target && e.target.matches('[data-part]')) playParagraph(target);
     return;
   }
-  if (!target) return toggleBars();
-  // Only spoken text needs to wait for a possible double tap / dblclick.
+  const hidden = toolbar.inert;
+  if (!target) return setBarsHidden(!hidden);
   const {clientX:x, clientY:y, timeStamp:time} = e;
-  if (touchInput && previous?.target === target && time - previous.time <= tapWindow && Math.hypot(x-previous.x, y-previous.y) <= 28) {
-    playParagraph(target, tappedOffset(target, e));
-  } else firstTap = {target, x, y, time, timer:setTimeout(toggleBars, tapWindow)};
+  const pair = previous?.target === target && (touchInput
+    ? time - previous.time <= tapWindow && Math.hypot(x-previous.x, y-previous.y) <= 28
+    : e.detail === 2);
+  if (pair) {
+    // A slower double tap may catch a slide in flight. CSS reverses from there.
+    setBarsHidden(previous.hidden);
+    if (touchInput) playParagraph(target, tappedOffset(target, e)); // mouse uses dblclick
+    return;
+  }
+  firstTap = {target, x, y, time, touchInput, hidden, timer:setTimeout(() => setBarsHidden(!hidden), singleTapDelay)};
 });
 paragraphs.addEventListener('keydown', e => {
   if (!e.target.matches('[role=button],[data-part]') || !['Enter',' '].includes(e.key)) return;
@@ -153,7 +163,7 @@ paragraphs.addEventListener('keydown', e => {
 });
 pages.addEventListener('scroll', () => {
   const solid = toolbar.classList.contains('solid');
-  if (pages.scrollTop > 36) toolbar.classList.add('solid');
+  if (!solid && pages.scrollTop > 36) toolbar.classList.add('solid');
   else if (solid && pages.scrollTop < 16) toolbar.classList.remove('solid');
 }, {passive:true});
 el('brand').onclick = () => {

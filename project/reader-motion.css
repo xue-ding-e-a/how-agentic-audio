@@ -4,7 +4,8 @@
    timeline as the panel without restyling the controls or the chapter list. */
 body{overflow-x:clip}
 .sheet::backdrop{background:transparent}
+.sheet[open]{will-change:transform}
 #drawerShade{position:fixed;inset:0;pointer-events:none;background:rgba(8,32,29,.32);opacity:0}
-.sheet[open] ~ #drawerShade{opacity:1}
+.sheet[open] ~ #drawerShade{opacity:1;will-change:opacity}
 #bookInfo .swipeOption{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;cursor:pointer}
 #shortSwipe{width:18px;height:18px}
