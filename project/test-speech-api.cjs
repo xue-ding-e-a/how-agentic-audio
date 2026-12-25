@@ -65,18 +65,39 @@ async function check(page) {
   await tap('picker [data-value="3"]');
   assert.equal(await page.getAttribute('#model','value'), '0');
   await tap('closeAPI');
+  assert.ok(await page.isVisible('#playbackDrawer'));
+  assert.ok(await page.isHidden('#apiSettings'));
+  await tap('openAPI');
+  await page.keyboard.press('Escape');
+  assert.ok(await page.isVisible('#playbackDrawer'));
+  assert.ok(await page.isHidden('#apiSettings'));
   await tap('openAPI');
   assert.equal(await page.inputValue('#apiEndpoint'), '');
   assert.doesNotMatch(await page.innerText('#apiSettings'), /发送至|api\.openai\.com|paigod\.work/);
   for (const id of ['fetchModels','apiModel','apiVoice','apiStyle','previewAPI','applyAPI']) assert.ok(await page.isDisabled('#'+id));
   assert.equal(await page.getAttribute('#apiKey','type'), 'password');
-  for (const width of [320,390]) {
-    await page.setViewportSize({width,height:width === 320 ? 568 : 844});
-    assert.ok(await page.evaluate(() => ['#apiSettings','.apiFields','.apiFooter'].every(selector => {
+  for (const [width,height] of [[320,568],[360,800],[844,390],[1280,820],[390,844]]) {
+    await page.setViewportSize({width,height});
+    assert.ok(await page.evaluate(() => ['#apiSettings','.apiFields','.apiFooter','.apiPair','#apiPresets'].every(selector => {
       const node = document.querySelector(selector);
       const r = node.getBoundingClientRect();
-      return node.scrollWidth <= node.clientWidth+1 && r.top >= 0 && r.bottom <= innerHeight;
+      return node.scrollWidth <= node.clientWidth+1 && r.left >= 0 && r.right <= innerWidth &&
+        (node.closest('.apiFields') || (r.top >= 0 && r.bottom <= innerHeight));
     })));
+    assert.ok(await page.evaluate(() => {
+      const get = selector => document.querySelector(selector);
+      const parent = get('#playbackDrawer').getBoundingClientRect();
+      const child = get('#apiSettings').getBoundingClientRect();
+      const header = id => getComputedStyle(get('#'+id+' .head')).backgroundImage;
+      const footer = get('.apiFooter').getBoundingClientRect();
+      const form = get('.apiFields');
+      form.scrollTop = form.scrollHeight;
+      const end = get('#apiStyle').getBoundingClientRect().bottom;
+      form.scrollTop = 0;
+      return parent.x === child.x && parent.width === child.width && child.right === innerWidth &&
+        header('apiSettings') === header('playbackDrawer') && header('apiSettings') !== 'none' &&
+        footer.bottom === innerHeight && end <= footer.top + 1;
+    }), `Right drawer size, header and fixed footer at ${width}×${height}`);
   }
   for (const bad of ['http://speech.test/', 'https://user:pwd@speech.test/', 'https://speech.test/?key=a']) {
     await fill('Endpoint', bad);

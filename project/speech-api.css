@@ -4,42 +4,59 @@
 #apiSummary small{display:block;line-height:1.6;color:var(--muted)}
 .sounds{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
 #voice{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:left}
-#apiSettings{width:min(94vw,440px);max-height:90vh;max-height:90dvh;padding:0;overflow:hidden}
-#apiSettings[open]{display:flex;flex-direction:column}
-#apiSettings small,#apiPrivacy,#apiFeedback{font:400 12px/1.6 system-ui;color:#50685f;overflow-wrap:anywhere}
-.apiHeader,.apiFooter{flex:none;padding:14px 20px}
-.apiHeader{border-bottom:1px solid var(--hairline);align-items:flex-start}
-#closeAPI{font-size:25px;margin-right:-10px}
-.apiFields{padding:2px 20px 12px;overflow:auto;overscroll-behavior:contain;scroll-padding:14px}
-.apiFields label{display:flex;justify-content:space-between;align-items:baseline;gap:4px;font-size:14px;font-weight:600;margin:10px 0 4px}
-.apiFields :is(input,textarea,select){width:100%;min-width:0;border:1px solid #175a4c36;border-radius:12px;background:#fffefa;color:var(--ink);font:400 16px/1.45 system-ui;padding:9px 10px;cursor:text}
-.apiFields :is(input,select){height:44px}
-.apiFields select{display:block;cursor:pointer;text-overflow:ellipsis}
-.apiFields select+input{margin-top:6px}
-.apiFields textarea{display:block;resize:vertical;min-height:66px}
-.apiFields :is(textarea,select):focus-visible{outline:2px solid #297e64;outline-offset:-2px}
-.apiFields small{display:block;margin-top:4px}
-.apiFields label small{margin:0}
-.apiConnect{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
-#fetchModels{background:#dceade;padding:0 14px;font-size:14px;font-weight:600}
-.apiSound{padding-top:10px;margin-top:12px;border-top:1px solid var(--hairline)}
-.apiSound h3{margin:0;font-size:17px;color:var(--green)}
-.apiSound h3+label{margin-top:8px}
-#apiPresets{display:flex;gap:6px;margin-bottom:6px}
-#apiPresets button{flex:1;font-size:13px;background:#e6eee3}
-#apiPresets [aria-pressed=true],#applyAPI{background:var(--green);color:white}
-#apiSettings :disabled{color:#707873;background:#e8e9e4;border-color:transparent;opacity:1;cursor:default}
-#apiSettings :disabled::placeholder{color:#777f79}
-#apiPrivacy{margin-top:6px}
-#forgetAPI{font-size:13px;color:#9b402b;width:100%;margin-top:5px}
-.apiFooter{padding-block:10px 14px;border-top:1px solid var(--hairline)}
-.apiFooter button{flex:1;font-size:15px;font-weight:600}
-#previewAPI{border:1px solid #175a4c46}
-#apiFeedback{color:var(--green);margin-bottom:8px;font-size:13px}
-#apiFeedback[data-error]{color:#a53829}
-@media(max-height:850px){
-  #apiSettings{max-height:94dvh}
-  .apiHeader,.apiFooter{padding-block:9px}
-  .apiFields label{margin-top:8px}
+
+/* The nested dialog sits directly over the right sheet. Reuse its header,
+   paper, card surface, close button and safe-area sizing, without a second tint. */
+#apiSettings{
+  --cutout:env(safe-area-inset-right,0px);--edge:20px;--inset:17px;
+  inset:0 0 0 auto;padding:0 var(--cutout) 0 0;border-radius:22px 0 0 22px;
 }
-@media(max-height:520px){.apiHeader,.apiFooter{padding-block:6px}.apiHeader small{display:none}}
+.apiFields{gap:14px;padding:14px var(--edge);scroll-padding-block:16px}
+.apiFields :is(label,small),#apiFeedback{font-size:12px;color:var(--muted);line-height:1.55}
+.apiFields label{display:flex;align-items:baseline;justify-content:space-between;gap:4px;letter-spacing:.08em;margin:9px 0 5px}
+.apiFields label small{letter-spacing:normal}
+.apiFields .settingCard>small{display:block;margin-top:7px}
+.apiFields :is(input,textarea,select){
+  display:block;width:100%;min-width:0;padding:9px 11px;border:1px solid var(--hairline);border-radius:14px;
+  background:var(--surface);color:var(--ink);font:inherit;cursor:text;
+}
+.apiFields :is(input,select){height:44px}
+.apiFields :is(input,textarea)::placeholder{color:var(--muted);font-size:14px;opacity:.85}
+.apiFields :is(textarea,select):focus-visible{outline:2px solid #297e64;outline-offset:-2px}
+.apiFields textarea{resize:vertical;min-height:68px;line-height:1.5}
+.apiConnect{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.apiPair{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);column-gap:9px}
+.apiPair:has(input:not([hidden]),select[data-wide]){grid-template-columns:minmax(0,1fr)}
+#voiceSource{text-align:right}
+#voiceSource:empty{display:none}
+.apiSelect{position:relative}
+.apiSelect+input{margin-top:6px}
+.apiSelect select,#fetchModels,#previewAPI{
+  border:0;background:var(--selection);color:var(--selected-ink);font-size:14px;font-weight:550;border-radius:14px;
+}
+.apiSelect select{appearance:none;-webkit-appearance:none;cursor:pointer;text-overflow:ellipsis;padding-inline:10px 25px}
+.apiSelect::after{
+  content:'';position:absolute;right:12px;top:calc(50% - 5px);width:6px;height:6px;
+  border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);pointer-events:none;
+}
+#fetchModels{padding-inline:12px}
+#apiPresets{margin:0 0 8px;font-size:13px}
+#apiPresets button{white-space:nowrap}
+#apiSettings :disabled{color:#65736d;background:#e6e9e5;border-color:transparent;opacity:1;cursor:default}
+#apiSettings :disabled::placeholder{color:#65736d}
+#apiPresets:has(:disabled){background:#e6e9e5}
+#forgetAPI{font-size:14px;color:#983f32;width:100%}
+.apiFooter{flex:none;padding:10px var(--edge) calc(14px + var(--safe));border-top:1px solid var(--hairline);background:var(--paper)}
+.apiFooter .row{gap:9px}
+.apiFooter button{flex:1;font-size:15px;font-weight:600;border-radius:14px}
+#applyAPI{background:var(--green);color:var(--surface)}
+#apiFeedback{margin-bottom:8px;text-align:center;overflow-wrap:anywhere}
+#apiFeedback[data-error]{color:#a53829}
+@media(max-width:375px){#apiSettings{--edge:14px;--inset:14px}}
+@media(max-width:350px){#apiPresets{font-size:12px}#apiSettings .head h2{font-size:22px}.apiPair{grid-template-columns:minmax(0,1fr)}}
+@media(max-height:830px){.apiFields .settingCard{padding-block:12px}.apiFields{gap:12px;padding-block:12px}}
+@media(max-height:700px){
+  .apiFields label{margin-top:8px}
+  .apiFooter{padding-block:7px calc(8px + var(--safe))}
+}
+@media(max-height:500px){#apiSettings .head{min-height:calc(var(--sky) + 76px)}#apiFeedback{margin-bottom:4px}}

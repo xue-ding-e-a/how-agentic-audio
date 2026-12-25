@@ -100,6 +100,11 @@ speechAPI = (() => {
     discover.textContent = lookup ? '获取中…' : catalog.length ? '刷新模型' : '获取模型';
     modelList.disabled = !valid || !!lookup;
     voiceList.disabled = modelList.disabled || !model;
+    // Keep the two compact selectors side by side unless a name needs a full row.
+    for (const list of [modelList, voiceList]) {
+      const label = list.selectedOptions[0]?.text || '';
+      list.toggleAttribute('data-wide', !!list.value && label.replace(/[^\x00-\x7F]/g, 'xx').length > 10);
+    }
     customModel.hidden = modelList.value !== manual;
     customVoice.hidden = voiceList.value !== manual;
     customModel.disabled = modelList.disabled;
@@ -109,8 +114,9 @@ speechAPI = (() => {
       b.disabled = style.disabled;
       b.setAttribute('aria-pressed', String(!style.disabled && b.dataset.style === style.value));
     }
+    el('apiStyleHint').hidden = !model;
     el('apiStyleHint').textContent = noStyle ? '这个模型只支持选择音色，不能调整描述。' :
-      style.disabled ? '选择语音模型后，可在这里描述声音和读法。' : '音色、情绪和语速写在一起，效果取决于模型。';
+      '声音、情绪和语速可一起描述。';
     preview.disabled = apply.disabled = voiceList.disabled || !voiceValue();
     if (!endpoint.value.trim()) message('请填写语音服务的接口地址和密钥。');
     else if (!url) message('请填写不含账号、密码或查询参数的 HTTPS 地址。', true);

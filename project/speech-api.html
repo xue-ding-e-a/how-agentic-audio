@@ -1,27 +1,39 @@
-<dialog id="apiSettings" aria-labelledby="apiTitle">
-  <div class="row apiHeader">
-    <div><h2 id="apiTitle" class="serif">API 接口设置</h2><small>使用自己的语音服务 · OpenAI 兼容</small></div>
-    <button id="closeAPI" aria-label="关闭 API 设置" autofocus>×</button>
+<dialog id="apiSettings" class="sheet" aria-labelledby="apiTitle" closedby="any">
+  <div class="head">
+    <h2 id="apiTitle" class="serif"><small>HOW AGENTIC</small>API 接口设置</h2>
+    <button id="closeAPI" class="drawerClose" aria-label="关闭 API 设置" autofocus>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
+    </button>
   </div>
-  <div class="apiFields">
-    <label for="apiEndpoint">接口地址</label>
-    <input id="apiEndpoint" type="url" dir="ltr" placeholder="填写服务商提供的 HTTPS 地址" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="512">
-    <label for="apiKey">API Key <small>仅本页有效</small></label>
-    <div class="apiConnect">
-      <input id="apiKey" type="password" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="粘贴你的密钥" maxlength="2048" aria-describedby="apiPrivacy">
-      <button id="fetchModels" disabled>获取模型</button>
-    </div>
-    <small id="apiPrivacy">密钥只发给所填服务商，刷新即清除。</small>
-    <label for="apiModel">语音模型</label>
-    <select id="apiModel" disabled></select>
-    <input id="apiModelCustom" aria-label="手动填写模型 ID" placeholder="填写服务商提供的模型 ID" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" hidden>
-    <section class="apiSound" aria-labelledby="apiSoundTitle">
+  <div class="drawerBody apiFields">
+    <section class="settingCard" aria-labelledby="apiServiceTitle">
+      <div class="row"><h3 id="apiServiceTitle" class="serif">语音服务</h3><small>OpenAI 兼容</small></div>
+      <label for="apiEndpoint">接口地址</label>
+      <input id="apiEndpoint" type="url" dir="ltr" placeholder="服务商的 HTTPS 地址" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="512">
+      <label for="apiKey">API Key <small>仅本页有效</small></label>
+      <div class="apiConnect">
+        <input id="apiKey" type="password" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="粘贴密钥" maxlength="2048" aria-describedby="apiPrivacy">
+        <button id="fetchModels" disabled>获取模型</button>
+      </div>
+      <small id="apiPrivacy">密钥只发给所填服务商，刷新即清除。</small>
+    </section>
+    <section class="settingCard" aria-labelledby="apiSoundTitle">
       <h3 id="apiSoundTitle" class="serif">声音与朗读风格</h3>
-      <label for="apiVoice">基础音色 <small id="voiceSource"></small></label>
-      <select id="apiVoice" disabled></select>
-      <input id="apiVoiceCustom" aria-label="手动填写音色 ID" placeholder="填写服务商提供的音色 ID" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" hidden>
+      <div class="apiPair">
+        <div>
+          <label for="apiModel">语音模型</label>
+          <div class="apiSelect"><select id="apiModel" disabled></select></div>
+          <input id="apiModelCustom" aria-label="手动填写模型 ID" placeholder="填写模型 ID" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" hidden>
+        </div>
+        <div>
+          <label for="apiVoice">基础音色</label>
+          <div class="apiSelect"><select id="apiVoice" aria-describedby="voiceSource" disabled></select></div>
+          <input id="apiVoiceCustom" aria-label="手动填写音色 ID" placeholder="填写音色 ID" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" hidden>
+        </div>
+      </div>
+      <small id="voiceSource"></small>
       <label for="apiStyle">自定义描述 <small>可选</small></label>
-      <div id="apiPresets" role="group" aria-label="风格示例">
+      <div id="apiPresets" class="sizes" role="group" aria-label="风格示例">
         <button data-style="用温暖轻柔的中文娓娓道来，语速稍慢，句尾自然收音。">温柔陪伴</button>
         <button data-style="像一位耐心的老师，用清晰、沉稳的普通话讲解，突出关键词，遇到术语稍作停顿。">专业讲解</button>
         <button data-style="像讲故事一样自然旁白，语调有起伏，转折处留白，保持轻松的节奏。">故事旁白</button>
