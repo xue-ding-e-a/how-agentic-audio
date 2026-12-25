@@ -50,6 +50,11 @@ h1.long{font-size:clamp(21px,5.75vw,31px);letter-spacing:.015em;max-width:95%}
 #pages .on>span{transition:background-color .12s ease-out}
 #mist{position:absolute;inset:auto 0 0;height:calc(var(--safe) + 24px);pointer-events:none;z-index:1;background:linear-gradient(transparent,var(--paper) 24px)}
 #dock{position:absolute;z-index:4;inset:auto 12px calc(var(--safe) + var(--dock-gap));height:var(--dock-height);max-width:304px;margin:auto;contain:layout style}
+/* Slide past the reader edges, including the dock gap, safe area and shadows. */
+#toolbar,#dock{transition:transform .24s cubic-bezier(.2,.7,.3,1),visibility 0s}
+#toolbar[inert],#dock[inert]{visibility:hidden;pointer-events:none;transition-delay:0s,.24s}
+#toolbar[inert]{transform:translateY(calc(-100% - 2px))}
+#dock[inert]{transform:translateY(calc(100% + var(--safe) + var(--dock-gap) + 16px))}
 .playerPlate{--rail:#28282840;--played-ink:#282828;--thumb:var(--played-ink);color:var(--played-ink)}
 .playerPlate,.settingCard{isolation:isolate;border-radius:26px;background:#ffffffeb;box-shadow:0 6px 18px -6px #00000029,0 1px 4px #0000000d}
 .playerPlate:before,.settingCard:before{content:'';pointer-events:none;position:absolute;inset:0;z-index:-1;border-radius:inherit;border:1px solid #ffffff80;box-shadow:inset 0 1px #ffffff80,inset 0 -1px #0000000d}

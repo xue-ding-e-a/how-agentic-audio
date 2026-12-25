@@ -148,7 +148,9 @@ function positionCue({owner, spans}, instant = false) {
     const cell = owner.closest('th,td').getBoundingClientRect(), box = table.getBoundingClientRect();
     if (cell.left < box.left || cell.right > box.right) table.scrollLeft += cell.left-box.left;
   }
-  const lo = toolbar.getBoundingClientRect().bottom, hi = dock.getBoundingClientRect().top;
+  // Use layout positions, not the animated edges of the sliding controls.
+  const origin = pages.getBoundingClientRect().top;
+  const lo = origin + toolbar.offsetTop + toolbar.offsetHeight, hi = origin + dock.offsetTop;
   // Center the highlight itself, including wrapped lines and inline formatting.
   let top = Infinity, bottom = -Infinity;
   for (const span of spans) {

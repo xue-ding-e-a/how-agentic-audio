@@ -26,6 +26,13 @@ async function check(browser, width, height, reduced) {
   await page.goto('https://reader.test/');
   const session = await page.context().newCDPSession(page);
   const pages = page.locator('#pages'), drawer = page.locator('#catalogDrawer');
+  const bars = hidden => page.waitForFunction(hidden => ['toolbar','dock'].every(id => {
+    const bar = document.getElementById(id), style = getComputedStyle(bar);
+    if (bar.inert !== hidden || style.opacity !== '1' || style.visibility !== (hidden ? 'hidden' : 'visible')) return false;
+    const box = bar.getBoundingClientRect(), frame = document.getElementById('pages').getBoundingClientRect();
+    if (hidden) return id === 'toolbar' ? box.bottom <= frame.top : box.top >= frame.bottom;
+    return Math.abs(box.top - frame.top - bar.offsetTop) < 1;
+  }), hidden);
   const touch = (type,x,y,timestamp) => session.send('Input.dispatchTouchEvent', {
     type, timestamp, touchPoints:x === undefined ? [] : [{x,y}]
   });
@@ -78,7 +85,37 @@ async function check(browser, width, height, reduced) {
     else await drawer.waitFor({state:'hidden'});
     assert.equal(await drawer.evaluate(el=>el.style.transform),'');
   }
+  // Text toggles both overlays without seeking; their old hit areas become readable.
+  const position = () => pages.evaluate(el=>el.scrollTop);
+  const initial = await position();
+  const cue = pages.locator('.reading-cue').first();
+  const play = await page.locator('#play').boundingBox();
+  // Sample the actual transition, not just its final off-screen position.
+  await page.evaluate(() => {
+    window.slides = [];
+    document.addEventListener('transitionstart', e => {
+      if (e.propertyName !== 'transform' || !e.target.matches('#toolbar,#dock')) return;
+      const bar = e.target, style = getComputedStyle(bar);
+      window.slides.push([bar.id, bar.inert, style.opacity, style.visibility]);
+    });
+  });
+  await cue.tap();
+  await bars(true);
+  assert.equal(await position(),initial);
+  assert.equal(await page.evaluate(()=>!!window.spoken),false);
+  await page.touchscreen.tap(play.x+play.width/2,play.y+play.height/2);
+  await bars(false);
+  const slides = await page.evaluate(()=>window.slides);
+  assert.deepEqual(slides.sort(), reduced ? [] : ['toolbar','dock'].flatMap(id =>
+    [true,false].map(hidden => [id,hidden,'1','visible'])).sort());
+  assert.equal(await page.evaluate(()=>!!window.spoken),false);
+  const tapMargin = () => page.touchscreen.tap(reader.x+10,y);
+  await tapMargin();
+  await bars(true);
   await drag(true,true);
+  await bars(true);
+  await tapMargin();
+  await bars(false);
   await drag(true,false);
   await drag(false,true);
   await drag(false,false);
@@ -136,8 +173,9 @@ async function check(browser, width, height, reduced) {
   assert.equal(await page.evaluate(()=>!!window.spoken), false);
   await page.tap('#play');
   await page.waitForFunction(()=>!!window.spoken);
-  const position = () => pages.evaluate(el=>el.scrollTop);
   for (const down of [true,true,false]) {
+    await tapMargin();
+    await bars(true);
     const before = await position();
     const sign = down ? 1 : -1;
     await pages.evaluate(el=>{
@@ -147,6 +185,7 @@ async function check(browser, width, height, reduced) {
     for (let i=1;i<=6;i++) await touch('touchMove',130+i*2,y+sign*(90-30*i));
     await touch('touchEnd');
     await page.waitForFunction(()=>window.scrollDone);
+    await bars(false);
     assert.ok(((await position())-before)*sign > 0);
     assert.equal(await drawer.isVisible(),false);
   }
@@ -161,7 +200,7 @@ async function check(browser, width, height, reduced) {
   assert.ok(await position() < before);
   assert.deepEqual(errors, []);
   await page.close();
-  console.log(`OK ${width}x${height} ${reduced ? 'reduced' : 'animated'}: both drawers, flick, hold, reverse, cancel, tap, scroll, follow`);
+  console.log(`OK ${width}x${height} ${reduced ? 'reduced' : 'animated'}: both drawers, flick, hold, reverse, cancel, toggle bars, swipe to reveal, scroll, follow`);
 }
 
 (async () => {

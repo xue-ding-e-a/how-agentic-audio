@@ -19,7 +19,7 @@ function draw() {
   el('original').href = 'https://datawhalechina.github.io/how-agentic/zh/#' + b.id;
   syncCatalog();
   // Only the build-time validated book is inserted here. Never render TTS or remote HTML.
-  firstTap = null;
+  cancelTap();
   touchInput = false;
   el('art').style.minHeight = '';
   paragraphs.innerHTML = b.html;
@@ -79,12 +79,32 @@ function playParagraph(target, offset = +target.dataset.offset) {
 }
 // Mobile browsers don't consistently emit dblclick. Pair completed taps only;
 // never start audio on touchend, which also finishes drawer swipes and pans.
+const tapWindow = 360;
 let touchInput = false, firstTap;
-paragraphs.addEventListener('pointerdown', e => {
+function cancelTap() {
+  clearTimeout(firstTap?.timer);
+  firstTap = null;
+}
+function setBarsHidden(hidden) {
+  cancelTap();
+  if (toolbar.inert !== hidden) toolbar.inert = dock.inert = hidden;
+}
+function toggleBars() { setBarsHidden(!toolbar.inert); }
+// Don't let a pending single tap hide the controls during another gesture.
+document.addEventListener('pointerdown', e => {
   touchInput = e.pointerType === 'touch' || e.pointerType === 'pen';
-  if (!touchInput || !e.isPrimary || !paragraphTarget(e.target)) firstTap = null;
+  if (!firstTap) return;
+  if (!touchInput || !e.isPrimary || firstTap.target !== paragraphTarget(e.target)) cancelTap();
+  else clearTimeout(firstTap.timer);
 }, {passive:true});
-pages.addEventListener('pointercancel', () => { firstTap = null; }, {passive:true});
+pages.addEventListener('pointercancel', cancelTap, {passive:true});
+pages.addEventListener('wheel', e => {
+  if (!e.ctrlKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) setBarsHidden(false);
+}, {passive:true});
+document.addEventListener('keydown', e => {
+  cancelTap();
+  if ((e.key === 'Tab' || e.key === 'Escape') && !$('dialog[open]')) setBarsHidden(false);
+});
 paragraphs.addEventListener('mousedown', e => {
   // Suppress only the double-click word selection, not drag-to-copy.
   if (e.detail === 2 && paragraphTarget(e.target)) e.preventDefault();
@@ -92,12 +112,16 @@ paragraphs.addEventListener('mousedown', e => {
 paragraphs.addEventListener('dblclick', e => {
   if (touchInput || e.button !== 0) return;
   const target = paragraphTarget(e.target);
-  if (target) playParagraph(target, tappedOffset(target, e));
+  if (target) {
+    cancelTap();
+    playParagraph(target, tappedOffset(target, e));
+  }
 });
-paragraphs.addEventListener('click', e => {
+pages.addEventListener('click', e => {
   const previous = firstTap;
-  firstTap = null;
-  if (e.target.closest('a,video,.citation') || !window.getSelection().isCollapsed) return;
+  cancelTap();
+  if (e.button !== 0 || !window.getSelection().isCollapsed) return;
+  if (e.target.closest('a,video,.citation,input,button:not([data-part])')) return;
   const image = e.target.closest('img[data-art]');
   if (image) {
     const full = artPreview.querySelector('img');
@@ -108,17 +132,17 @@ paragraphs.addEventListener('click', e => {
     return;
   }
   const target = paragraphTarget(e.target);
-  if (!target) return;
   if (!e.detail && !e.pointerType) {
     // Native keyboard and assistive-technology activation has no pointer clicks.
-    if (e.isTrusted && e.target.matches('[data-part]')) playParagraph(target);
+    if (e.isTrusted && target && e.target.matches('[data-part]')) playParagraph(target);
     return;
   }
-  if (!touchInput) return;
+  if (!target) return toggleBars();
+  // Only spoken text needs to wait for a possible double tap / dblclick.
   const {clientX:x, clientY:y, timeStamp:time} = e;
-  if (previous?.target === target && time - previous.time <= 360 && Math.hypot(x-previous.x, y-previous.y) <= 28) {
+  if (touchInput && previous?.target === target && time - previous.time <= tapWindow && Math.hypot(x-previous.x, y-previous.y) <= 28) {
     playParagraph(target, tappedOffset(target, e));
-  } else firstTap = {target, x, y, time};
+  } else firstTap = {target, x, y, time, timer:setTimeout(toggleBars, tapWindow)};
 });
 paragraphs.addEventListener('keydown', e => {
   if (!e.target.matches('[role=button],[data-part]') || !['Enter',' '].includes(e.key)) return;

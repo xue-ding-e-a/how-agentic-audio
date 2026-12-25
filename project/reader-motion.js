@@ -127,19 +127,26 @@ const closeDrawer = (() => {
   }
   function start(e) {
     if (drag) cancel();
-    if (e.touches.length !== 1 || e.target.closest('input,select,label,[role=combobox],[role=listbox],pre,.table-scroll,.equation,.display-equation,video')) return;
+    if (e.touches.length !== 1) return;
+    const localPan = !!e.target.closest('input,select,label,[role=combobox],[role=listbox],pre,.table-scroll,.equation,.display-equation,video');
     if (e.currentTarget === pages && $('dialog[open]')) return;
+    if (localPan && e.currentTarget !== pages) return;
     const held = !!animations.length;
     freeze();
     const {clientX:x, clientY:y} = e.touches[0];
-    drag = {x, y, prev:x, low:x, high:x, held, origin:target, points:[{time:e.timeStamp, x}]};
+    drag = {x, y, prev:x, low:x, high:x, held, localPan, origin:target, points:[{time:e.timeStamp, x}]};
   }
   function advance(g, touch, time) {
     const x = touch.clientX, dx = x - g.x, dy = Math.abs(touch.clientY - g.y);
     sample(g, time, x);
     if (!g.locked) {
-      if (dy > 18 && dy > Math.abs(dx)) return cancel();
+      // Follow the finger, not scroll events: the player also scrolls the text.
+      if (dy > 18 && dy > Math.abs(dx)) {
+        if (!drawer.open) setBarsHidden(false);
+        return cancel();
+      }
       if (Math.abs(dx) < START || dy > Math.abs(dx)) return;
+      if (g.localPan) return cancel();
       if (!drawer.open && !mount(dx > 0 ? left : right)) return cancel();
       g.locked = true;
     }
@@ -162,7 +169,7 @@ const closeDrawer = (() => {
     if (!g) return;
     if (e.touches.length) return cancel();
     const touch = e.changedTouches[0];
-    if (touch.clientX !== g.prev) advance(g, touch, e.timeStamp);
+    if (!g.locked || touch.clientX !== g.prev) advance(g, touch, e.timeStamp);
     if (!drag || !g.locked) return cancel();
     drag = null;
     if (e.cancelable) e.preventDefault(); // don't also tap a chapter or start audio
