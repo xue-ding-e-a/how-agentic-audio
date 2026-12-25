@@ -26,7 +26,7 @@ async function checkSwipes(page) {
           const el = document.getElementById('catalogDrawer');
           const r = el.getBoundingClientRect();
           const edge = opening ? r.right : -r.left;
-          return el.open && r.left < 0 && r.right > 0 && Math.abs(edge-distance) < 2;
+          return el.checkVisibility({visibilityProperty:true}) && r.left < 0 && r.right > 0 && Math.abs(edge-distance) < 2;
         }, {opening:dx>0, distance:Math.abs(dx)*box.width/2});
       }
     }

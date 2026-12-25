@@ -184,7 +184,10 @@ function focusText(instant = false) {
 // not disable tracking, nor should it need a second per-move listener.
 function browseText() { followCue = false; reflectFollow(); }
 if (typeof document !== 'undefined') {
-  pages.addEventListener('pointercancel', browseText, {passive:true});
+  pages.addEventListener('pointercancel', () => {
+    // The OS can cancel an already claimed drawer swipe without scrolling.
+    if (!pages.closest('.sliding')) browseText();
+  }, {passive:true});
   pages.addEventListener('wheel', browseText, {passive:true});
   pages.addEventListener('pointermove', e => {
     if (e.pointerType === 'mouse' && e.buttons && followCue) browseText();

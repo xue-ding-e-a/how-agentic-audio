@@ -6,6 +6,10 @@ const closeDrawer = (() => {
   // A single owner throughout a drag, even when the finger reverses direction.
   // All physics below use positive movement towards the fully open position.
   let drawer = left, sign = 1;
+  // While pulling a closed panel, show the existing sheet as an inert preview.
+  // showModal() moves focus and restyles the entire chapter; don't do that on
+  // the first touchmove, or at all for a swipe that goes back to closed.
+  const mounted = () => drawer.open || drawer.inert;
   const trigger = () => drawer === left ? el('openCatalog') : el('openPlayback');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const START = 8, MIN_THROW = 50, PARALLAX = .14;
@@ -59,6 +63,7 @@ const closeDrawer = (() => {
     // A new finger may already be down while the last few frames settle.
     if (!open || drag?.locked) drag = null;
     target = position = open;
+    drawer.inert = false;
     if (!open && drawer.open) drawer.close();
     reader.classList.remove('sliding');
     drawer.style.transform = '';
@@ -66,12 +71,13 @@ const closeDrawer = (() => {
     shade.style.opacity = '';
     trigger().setAttribute('aria-expanded', String(!!open));
   }
-  function mount(panel = drawer) {
-    if (drawer.open) return panel === drawer;
+  function mount(panel, preview = false) {
+    if (mounted()) return panel === drawer;
     if ($('dialog[open]')) return false;
     drawer = panel;
     sign = drawer === left ? 1 : -1;
-    drawer.showModal();
+    if (preview) drawer.inert = true;
+    else drawer.showModal();
     width = drawer.getBoundingClientRect().width;
     const body = drawer.querySelector('.drawerBody');
     const current = drawer === left && catalog.querySelector('[aria-current=true]');
@@ -107,8 +113,12 @@ const closeDrawer = (() => {
   }
   function settle(open, velocity = 0) {
     stopDragFrame();
-    if (open ? !mount() : !drawer.open) return;
+    if (!mounted()) return;
     freeze();
+    if (open && drawer.inert) {
+      drawer.inert = false;
+      drawer.showModal();
+    }
     target = open;
     if (motionOff() || Math.abs(open - position) * width < .6) return finish(open);
     const {values,duration,easing} = releasePath(open,velocity);
@@ -163,9 +173,11 @@ const closeDrawer = (() => {
   function start(e) {
     if (drag) cancel();
     if (e.touches.length !== 1) return;
-    const localPan = !!e.target.closest('input,select,label,[role=combobox],[role=listbox],pre,.table-scroll,.equation,.display-equation,video');
-    if (e.currentTarget === pages && $('dialog[open]')) return;
-    if (localPan && e.currentTarget !== pages) return;
+    if (e.currentTarget === reader && (drawer.inert || $('dialog[open]'))) return;
+    // Buttons (including closed voice/rate pickers) only need taps. Reserve
+    // actual input controls and the expanded list, not entire settings rows.
+    if (e.target.closest('input,select,[role=listbox],[role=combobox][aria-expanded=true]')) return;
+    const localPan = !!e.target.closest('pre,.table-scroll,.equation,.display-equation,video');
     const {clientX:x, clientY:y} = e.touches[0];
     drag = {x, y, prev:x, low:x, high:x, localPan, origin:target, points:[{time:e.timeStamp, x}]};
   }
@@ -175,12 +187,13 @@ const closeDrawer = (() => {
     if (!g.locked) {
       // Follow the finger, not scroll events: the player also scrolls the text.
       if (dy >= 12 && dy > Math.abs(dx)) {
-        if (!drawer.open) revealBars();
+        if (!mounted()) revealBars();
         return cancel();
       }
       if (Math.abs(dx) < START || dy > Math.abs(dx)) return;
       if (g.localPan) return cancel();
-      if (!drawer.open && !mount(dx > 0 ? left : right)) return cancel();
+      if (!mounted() && !mount(dx > 0 ? left : right, true)) return cancel();
+      cancelTap();
       // Touching a moving panel isn't a drag. Take over only once horizontal
       // intent is clear, including the displacement accumulated before lock.
       freeze();
@@ -227,7 +240,9 @@ const closeDrawer = (() => {
     if (short.checked && distance >= 18 && reversal < 12) return settle(1 - g.origin);
     settle(Number(position >= .5));
   }
-  for (const surface of [pages, left, right]) {
+  // Touch events stay on the original target. Listen above the floating bars
+  // too, and let a new finger interrupt a preview returning to closed.
+  for (const surface of [reader, left, right, shade]) {
     surface.addEventListener('touchstart', start, {passive:true});
     surface.addEventListener('touchmove', move, {passive:false});
     surface.addEventListener('touchcancel', cancel, {passive:true});
@@ -249,7 +264,7 @@ const closeDrawer = (() => {
       e.preventDefault();
       close();
     };
-    panel.onclose = () => { if (panel === drawer && !panel.open) finish(0); };
+    panel.onclose = () => { if (panel === drawer && !mounted()) finish(0); };
   }
   function reset() {
     drag = null;

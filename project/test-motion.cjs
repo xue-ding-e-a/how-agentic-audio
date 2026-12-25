@@ -31,6 +31,11 @@ async function check(browser, width, height, reduced) {
     return [style.backgroundColor,style.backdropFilter,style.opacity,style.boxShadow,style.borderRadius];
   });
   const restingDock = await dockStyle();
+  const toolbarGlass = () => page.locator('#toolbar').evaluate(el => {
+    const s = getComputedStyle(el,'::before');
+    return [s.backgroundColor,s.backdropFilter];
+  });
+  const restingToolbar = await toolbarGlass();
   const bars = hidden => page.waitForFunction(hidden => ['toolbar','dock'].every(id => {
     const bar = document.getElementById(id), style = getComputedStyle(bar);
     if (bar.inert !== hidden || style.opacity !== '1' || style.visibility !== (hidden ? 'hidden' : 'visible')) return false;
@@ -46,9 +51,40 @@ async function check(browser, width, height, reduced) {
   assert.ok(await pages.locator('button').count() > 50);
   const y = reader.y + reader.height / 2;
   const waitOpen = () => page.waitForFunction(() => {
-    const el = document.querySelector('#catalogDrawer[open]');
+    const el = document.querySelector('#catalogDrawer:modal');
     return el && !el.getAnimations().length && el.getBoundingClientRect().left === 0;
   });
+  // Move across neighboring controls and check the moving edge at each step.
+  async function swipeFrom(selector, id, opening, distance = 90) {
+    const panel = page.locator('#'+id), sign = id === 'catalogDrawer' ? 1 : -1;
+    const {x,y} = await page.locator(selector).evaluate(el => {
+      const r = el.getBoundingClientRect();
+      const gap = el.id === 'toolbar';
+      const x = Math.round(gap ? document.getElementById('openCatalog').getBoundingClientRect().right+10 : r.left+r.width/2);
+      const y = Math.round(r.top+r.height/2), hit = document.elementFromPoint(x,y);
+      if (gap ? hit !== el : !el.contains(hit)) throw Error('missed '+el.id);
+      return {x,y};
+    });
+    const direction = opening ? sign : -sign;
+    let t = Date.now()/1000;
+    await touch('touchStart',x,y,t);
+    for (const fraction of [.55,.8,1]) {
+      const d = Math.round(distance*fraction);
+      await touch('touchMove',x+direction*d,y,t+=.016);
+      await page.waitForFunction(({id,sign,d,opening}) => {
+        const el = document.getElementById(id), r = el.getBoundingClientRect();
+        const exposed = sign === 1 ? r.right : innerWidth-r.left;
+        return el.checkVisibility({visibilityProperty:true}) && Math.abs(exposed-(opening ? d : r.width-d)) < 2;
+      }, {id,sign,d,opening});
+    }
+    if (opening) assert.ok(await panel.evaluate(el=>el.inert && !el.open),'preview must not move focus');
+    assert.deepEqual(await toolbarGlass(),restingToolbar,'toolbar glass during drag');
+    await touch('touchEnd',undefined,undefined,t+.008);
+    await page.waitForFunction(({id,opening}) => {
+      const el = document.getElementById(id);
+      return !el.inert && el.matches(':modal') === opening && !el.getAnimations().length;
+    }, {id,opening});
+  }
   // Scrub the actual compositor timeline, independent of the test device's FPS.
   async function checkSlide(name, opening) {
     const result = await page.evaluate(({name,opening}) => {
@@ -65,11 +101,14 @@ async function check(browser, width, height, reduced) {
         return [1-Math.abs(x(sheet))/width, Math.abs(x(reader))/(width*.14), +getComputedStyle(shade).opacity,rect.width-width,gap];
       });
       const dock = getComputedStyle(document.getElementById('dock'));
+      const toolbar = getComputedStyle(document.getElementById('toolbar'),'::before');
       const glass = [dock.backgroundColor,dock.backdropFilter];
+      const header = [toolbar.backgroundColor,toolbar.backdropFilter];
       for (const a of animations) a.finish();
-      return {samples,duration,glass};
+      return {samples,duration,glass,header};
     }, {name,opening});
     assert.deepEqual(result.glass,restingDock.slice(0,2),'player glass during drawer animation');
+    assert.deepEqual(result.header,restingToolbar,'toolbar glass during drawer animation');
     assert.equal(result.duration, opening ? 340 : 240);
     const progress = result.samples.map(([x,drift,tint,stretch,gap])=>{
       assert.ok(Math.abs(x-drift)<.002 && Math.abs(x-tint)<.002,'panel, background and shade stay in sync');
@@ -167,7 +206,7 @@ async function check(browser, width, height, reduced) {
         await page.waitForFunction(opening => {
           const el = document.getElementById('catalogDrawer');
           const r = el.getBoundingClientRect();
-          return el.open && Math.abs((opening ? r.right : -r.left) - 105) < 2;
+          return el.checkVisibility({visibilityProperty:true}) && Math.abs((opening ? r.right : -r.left) - 105) < 2;
         },opening);
       }
     }
@@ -246,6 +285,35 @@ async function check(browser, width, height, reduced) {
   await bars(true);
   await tapMargin();
   await bars(false);
+  await page.evaluate(()=>{
+    window.buttonClicks = [];
+    document.addEventListener('click',e=>buttonClicks.push(e.target.id),true);
+  });
+  // Exercise the gap, title and both ends over scrolled content, not just the cover.
+  await pages.evaluate(el=>{el.scrollTop=500;});
+  await page.waitForSelector('#toolbar.solid');
+  for (const from of ['#toolbar','#openCatalog','#brand']) {
+    await swipeFrom(from,'catalogDrawer',true);
+    await swipeFrom('#closeCatalog','catalogDrawer',false);
+  }
+  for (const from of ['#brand','#typeSettings','#openPlayback']) {
+    await swipeFrom(from,'playbackDrawer',true);
+    await swipeFrom('#closePlayback','playbackDrawer',false,32);
+  }
+  assert.equal(await position(),500,'swiping the title must not jump to the cover');
+  await pages.evaluate((el,top)=>{el.scrollTop=top;},initial);
+  if (height > 700) {
+    await swipeFrom('#play','catalogDrawer',true,128);
+    await swipeFrom('#chapters [aria-current=true]','catalogDrawer',false);
+    await swipeFrom('#typeSettings','playbackDrawer',true);
+    await swipeFrom('#model','playbackDrawer',false);
+    await swipeFrom('#forward','playbackDrawer',true,128);
+    await swipeFrom('#rate','playbackDrawer',false,48);
+  }
+  assert.deepEqual(await page.evaluate(()=>buttonClicks), [], 'no tap on release');
+  assert.equal(await page.inputValue('#scrubber'),'0');
+  assert.equal(await page.isChecked('#autoFollow'),true);
+  assert.equal(await position(),initial);
   await drag(true,false);
   await pullPastEdge('Catalog');
   await drag(false,true);
@@ -272,7 +340,7 @@ async function check(browser, width, height, reduced) {
     }
     await touch('touchEnd',undefined,undefined,stamp+hold/1000);
     if (expected) await page.waitForFunction(()=>{
-      const sheet = document.querySelector('#playbackDrawer[open]');
+      const sheet = document.querySelector('#playbackDrawer:modal');
       return sheet && !sheet.getAnimations().length && Math.abs(sheet.getBoundingClientRect().right-innerWidth)<1;
     });
     else await playback.waitFor({state:'hidden'});
@@ -341,7 +409,7 @@ async function check(browser, width, height, reduced) {
   assert.ok(await position() < before);
   assert.deepEqual(errors, []);
   await page.close();
-  console.log(`OK ${width}x${height} ${reduced ? 'reduced' : 'animated'}: both drawers, flick, hold, reverse, cancel, toggle bars, swipe to reveal, scroll, follow`);
+  console.log(`OK ${width}x${height} ${reduced ? 'reduced' : 'animated'}: both drawers, button swipes, flick, hold, reverse, cancel, toggle bars, swipe to reveal, scroll, follow`);
 }
 
 (async () => {

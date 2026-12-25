@@ -1,13 +1,18 @@
 /* Keep both scrollports independent of the surrounding controls. */
 #pages,.drawerBody{contain:layout paint;touch-action:pan-y pinch-zoom}
+#toolbar,#dock,#drawerShade{touch-action:pan-y pinch-zoom}
 /* The modal owns input and focus. The separate tint can animate on the same
    timeline as the panel without restyling the controls or the chapter list. */
 body{overflow-x:clip}
 .sheet::backdrop{background:transparent}
 /* Keep intrinsic layout warm without exposing closed dialogs to focus or taps. */
 .sheet:not([open]){display:flex;flex-direction:column;visibility:hidden;pointer-events:none}
-.sheet[open]{will-change:transform}
+.sheet[open],.sheet[inert]{will-change:transform}
+/* Preview the real panel above the tint without activating its buttons.
+   The tint catches a second finger while the first is still on the reader. */
+.sheet[inert]:not([open]){visibility:visible;z-index:1}
 #drawerShade{position:fixed;inset:0;pointer-events:none;background:rgba(8,32,29,.32);opacity:0}
-.sheet[open] ~ #drawerShade{opacity:1;will-change:opacity}
+.sheet[open] ~ #drawerShade,.sheet[inert] ~ #drawerShade{opacity:1;will-change:opacity}
+.sheet[inert] ~ #drawerShade{pointer-events:auto}
 #bookInfo .swipeOption{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;cursor:pointer}
 #shortSwipe{width:18px;height:18px}
