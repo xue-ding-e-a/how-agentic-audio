@@ -23,9 +23,7 @@
   <a href="https://github.com/datawhalechina/how-agentic">原书</a>
 </p>
 
-<p align="center">
-  <a href="https://xue-ding-e-a.github.io/how-agentic-audio/"><img src="docs/screenshots/desktop.jpg" width="880" alt="桌面阅读页：第 1 章认识智能体，山湖封面、正文高亮与底部播放器"></a>
-</p>
+![远山听书手机端：左侧为章节目录，中间为跟读高亮与播放器，右侧为听书设置](docs/screenshots/mobile-showcase.jpg)
 
 **第一次听？** [打开听书页](https://xue-ding-e-a.github.io/how-agentic-audio/)，点左上角目录，选「认识智能体」，按底部 ▶。默认播放 MiniMax 合成的有声男声，**全书无需登录、无需 API Key**。网页按段加载，播放时预读下一段，不会在打开时下载整本书。
 
@@ -34,6 +32,10 @@
 第一章讲智能体的运行循环。只听文字，很容易错过「工具返回的结果去了哪里」；如果把整页直接交给朗读器，又会一并听到代码、图注和参考文献编号。
 
 远山听书把同一份书稿做成两种版本：**眼睛看到完整图文，耳朵听到连贯正文。** 听到「观察结果」时，可以停下来沿着图里的箭头走一遍，再双击下一句继续。两种版本共用章节和段落位置，不必来回翻找。
+
+<p align="center">
+  <a href="https://xue-ding-e-a.github.io/how-agentic-audio/"><img src="docs/screenshots/desktop.jpg" width="880" alt="桌面阅读页：第 1 章认识智能体，山湖封面、正文高亮与底部播放器"></a>
+</p>
 
 ## 界面与操作
 
