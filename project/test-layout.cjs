@@ -138,7 +138,8 @@ async function check(browser, width, height) {
         edge = r.right;
       }
       for (const id of ['autoCache','cacheInfo','status','rate','model','voice','openVolume','more']) {
-        if (!document.querySelector('#playbackDrawer #'+id) || rect(id).height !== 0) bad.push('not tucked away: '+id);
+        const control = document.querySelector('#playbackDrawer #'+id);
+        if (!control || control.checkVisibility({visibilityProperty:true})) bad.push('not tucked away: '+id);
       }
       if (document.querySelector('#playbackDrawer :is(#bar,#seek,#prev,#next,#follow,#playbackChapter,.listeningHeading)')) bad.push('duplicate playback navigation');
       if (document.querySelectorAll('#chapters .track small').length !== 12 || document.querySelector('#catalogDrawer .settingCard')) bad.push('catalog content');

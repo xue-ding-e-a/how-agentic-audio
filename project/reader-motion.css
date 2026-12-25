@@ -4,6 +4,8 @@
    timeline as the panel without restyling the controls or the chapter list. */
 body{overflow-x:clip}
 .sheet::backdrop{background:transparent}
+/* Keep intrinsic layout warm without exposing closed dialogs to focus or taps. */
+.sheet:not([open]){display:flex;flex-direction:column;visibility:hidden;pointer-events:none}
 .sheet[open]{will-change:transform}
 #drawerShade{position:fixed;inset:0;pointer-events:none;background:rgba(8,32,29,.32);opacity:0}
 .sheet[open] ~ #drawerShade{opacity:1;will-change:opacity}

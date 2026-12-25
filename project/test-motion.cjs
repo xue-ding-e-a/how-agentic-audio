@@ -26,9 +26,15 @@ async function check(browser, width, height, reduced) {
   await page.goto('https://reader.test/');
   const session = await page.context().newCDPSession(page);
   const pages = page.locator('#pages'), drawer = page.locator('#catalogDrawer');
+  const dockStyle = () => page.locator('#dock').evaluate(el => {
+    const style = getComputedStyle(el);
+    return [style.backgroundColor,style.backdropFilter,style.opacity,style.boxShadow,style.borderRadius];
+  });
+  const restingDock = await dockStyle();
   const bars = hidden => page.waitForFunction(hidden => ['toolbar','dock'].every(id => {
     const bar = document.getElementById(id), style = getComputedStyle(bar);
     if (bar.inert !== hidden || style.opacity !== '1' || style.visibility !== (hidden ? 'hidden' : 'visible')) return false;
+    if (bar.getAnimations().some(a=>a.transitionProperty==='transform')) return false;
     const box = bar.getBoundingClientRect(), frame = document.getElementById('pages').getBoundingClientRect();
     if (hidden) return id === 'toolbar' ? box.bottom <= frame.top : box.top >= frame.bottom;
     return Math.abs(box.top - frame.top - bar.offsetTop) < 1;
@@ -51,25 +57,81 @@ async function check(browser, width, height, reduced) {
       document.getElementById((opening ? 'open' : 'close') + name).click();
       const animations = [sheet,reader,shade].map(el=>el.getAnimations()[0]);
       const duration = animations[0].effect.getTiming().duration;
-      const samples = [0,16.67,50,duration/2,duration-16.67,duration].map(time=>{
+      const samples = [0,16.67,50,duration/2,duration*.68,duration*.85,duration].map(time=>{
         for (const a of animations) { a.pause(); a.currentTime=time; }
         const x = el=>new DOMMatrixReadOnly(getComputedStyle(el).transform).m41;
-        const width = sheet.offsetWidth;
-        return [1-Math.abs(x(sheet))/width, Math.abs(x(reader))/(width*.14), +getComputedStyle(shade).opacity];
+        const width = sheet.offsetWidth, rect = sheet.getBoundingClientRect();
+        const gap = name==='Catalog' ? rect.left : innerWidth-rect.right;
+        return [1-Math.abs(x(sheet))/width, Math.abs(x(reader))/(width*.14), +getComputedStyle(shade).opacity,rect.width-width,gap];
       });
+      const dock = getComputedStyle(document.getElementById('dock'));
+      const glass = [dock.backgroundColor,dock.backdropFilter];
       for (const a of animations) a.finish();
-      return samples;
+      return {samples,duration,glass};
     }, {name,opening});
-    const progress = result.map(([x,drift,tint])=>{
+    assert.deepEqual(result.glass,restingDock.slice(0,2),'player glass during drawer animation');
+    assert.equal(result.duration, opening ? 340 : 240);
+    const progress = result.samples.map(([x,drift,tint,stretch,gap])=>{
       assert.ok(Math.abs(x-drift)<.002 && Math.abs(x-tint)<.002,'panel, background and shade stay in sync');
+      assert.ok(gap<.1 && Math.abs(stretch)<.1,'no exposed edge or stretching');
       return opening ? x : 1-x;
     });
-    assert.ok(progress[1] > 0 && progress[1] < .06 && progress[2] < .25, 'ease out of rest');
-    assert.ok(progress[4] > .98 && progress.every((p,i)=>!i || p >= progress[i-1]),'settle without overshoot');
+    assert.ok(progress[1] > .08 && progress[1] < .2 && progress[3] > .94,'quick glide with a long tail');
+    assert.ok(progress.at(-1) > .999 && progress.every((p,i)=>!i || p >= progress[i-1]),'background does not bounce');
     await page.waitForFunction(({name,opening})=>{
       const el=document.getElementById(name.toLowerCase()+'Drawer');
       return el.open===opening && !el.getAnimations().length;
     },{name,opening});
+  }
+  async function pullPastEdge(name) {
+    const sign = name==='Catalog' ? 1 : -1;
+    const x = sign===1 ? 80 : width-80;
+    const sheet = page.locator('#'+name.toLowerCase()+'Drawer');
+    const before = await sheet.boundingBox();
+    await touch('touchStart',x,32);
+    for (const d of [24,65,120]) await touch('touchMove',x+sign*d,32);
+    assert.deepEqual(await sheet.boundingBox(),before,`${name} stays anchored without stretching`);
+    await touch('touchEnd');
+    await sheet.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+    assert.deepEqual(await sheet.boundingBox(),before);
+  }
+  // Reference motion: a 320px panel dragged 120px at 800px/s. Check the
+  // actual browser animation and interrupt it at 100ms with the opposite drag.
+  async function checkFling(sign) {
+    const id = sign===1 ? 'catalogDrawer' : 'playbackDrawer';
+    const result = await page.evaluate(({id,sign})=>{
+      const sheet = document.getElementById(id), surface = document.getElementById('pages');
+      const send = (el,type,time,distance)=>{
+        const event = new Event(type,{bubbles:true,cancelable:true});
+        const point = {clientX:innerWidth/2+sign*distance,clientY:150};
+        Object.defineProperties(event, {timeStamp:{value:time},
+          touches:{value:type==='touchend'?[]:[point]},changedTouches:{value:[point]}});
+        el.dispatchEvent(event);
+      };
+      const edge = ()=>{
+        const r = sheet.getBoundingClientRect();
+        return sign===1 ? r.right : innerWidth-r.left;
+      };
+      send(surface,'touchstart',0,0);
+      for(let t=10;t<=150;t+=10) send(surface,'touchmove',t,.8*t);
+      send(surface,'touchend',150,120);
+      const slide = sheet.getAnimations()[0];
+      slide.pause();
+      const samples = [0,50,100,150,200,250,300,350].map(t=>{slide.currentTime=t;return edge()});
+      slide.currentTime=100;
+      send(sheet,'touchstart',250,120);
+      const stillRunning = sheet.getAnimations().includes(slide);
+      send(sheet,'touchmove',260,110);
+      const delta = samples[2]-edge();
+      send(sheet,'touchmove',270,100);
+      send(sheet,'touchend',270,100);
+      return {samples,delta,stillRunning};
+    },{id,sign});
+    const expected = [105,159.5,215.9,259.7,288.9,306.3,315.5,320];
+    // Same spring progress as the reference, without its 24px off-screen gutter.
+    assert.ok(result.samples.every((x,i)=>Math.abs(x-(expected[i]+24)*320/344)<.5), `${id}: ${result.samples}`);
+    assert.ok(result.stillRunning && Math.abs(result.delta-10)<.1,'take over only on drag, without a jump');
+    await page.locator('#'+id).waitFor({state:'hidden'});
   }
   // Explicit input timestamps separate the finger's speed from test-runner load.
   async function release(opening, distances, pauseMs, expected) {
@@ -100,6 +162,7 @@ async function check(browser, width, height, reduced) {
     for (const distance of [30,65,105,145]) {
       t += distance === 145 ? .055 : .016; // a slower frame before release
       await touch('touchMove',start + (opening ? distance : -distance),row,t);
+      if (distance === 105) assert.deepEqual(await dockStyle(),restingDock,'player during catalog drag');
       if (!reduced && distance === 105) {
         await page.waitForFunction(opening => {
           const el = document.getElementById('catalogDrawer');
@@ -112,6 +175,7 @@ async function check(browser, width, height, reduced) {
     if (opening !== cancel) await waitOpen();
     else await drawer.waitFor({state:'hidden'});
     assert.equal(await drawer.evaluate(el=>el.style.transform),'');
+    assert.deepEqual(await dockStyle(),restingDock,'player after catalog drag');
   }
   // Text toggles both overlays without seeking; their old hit areas become readable.
   const position = () => pages.evaluate(el=>el.scrollTop);
@@ -171,6 +235,10 @@ async function check(browser, width, height, reduced) {
       await checkSlide(name,true);
       await checkSlide(name,false);
     }
+    if (width >= 376) {
+      await checkFling(1);
+      await checkFling(-1);
+    }
   }
   await tapMargin();
   await bars(true);
@@ -179,6 +247,7 @@ async function check(browser, width, height, reduced) {
   await tapMargin();
   await bars(false);
   await drag(true,false);
+  await pullPastEdge('Catalog');
   await drag(false,true);
   await drag(false,false);
   await release(true,[10,18,28],100,false); // short pull, held before release
@@ -193,6 +262,7 @@ async function check(browser, width, height, reduced) {
     for (const d of distances) {
       stamp += .016;
       await touch('touchMove', x + (opening ? -d : d), row, stamp);
+      if (d === 105) assert.deepEqual(await dockStyle(),restingDock,'player during settings drag');
       if (!reduced && d === 105) {
         await page.waitForFunction(opening => {
           const r = document.getElementById('playbackDrawer').getBoundingClientRect();
@@ -206,6 +276,7 @@ async function check(browser, width, height, reduced) {
       return sheet && !sheet.getAnimations().length && Math.abs(sheet.getBoundingClientRect().right-innerWidth)<1;
     });
     else await playback.waitFor({state:'hidden'});
+    assert.deepEqual(await dockStyle(),restingDock,'player after settings drag');
     assert.equal(await drawer.isVisible(),false);
     assert.equal(await page.getAttribute('#openPlayback','aria-expanded'),String(expected));
     const shift = await page.locator('.reader').evaluate(el=>new DOMMatrixReadOnly(getComputedStyle(el).transform==='none' ? undefined : getComputedStyle(el).transform).m41);
@@ -217,7 +288,15 @@ async function check(browser, width, height, reduced) {
   await rightGesture(false,[30,65,105,145],8,false);
   await rightGesture(true,[40,95,160,210,175,122],8,false);
   await rightGesture(true,[40,105,200],100,true);
+  await pullPastEdge('Playback');
   await page.touchscreen.tap(12,120);
+  await playback.waitFor({state:'hidden'});
+  // A fast opening fling must not consume the first click inside the sheet.
+  await release(true,[35,70,105,140,175,210],8,true);
+  await page.tap('#closeCatalog');
+  await drawer.waitFor({state:'hidden'});
+  await rightGesture(true,[35,70,110,140,175,210],8,true);
+  await page.tap('#closePlayback');
   await playback.waitFor({state:'hidden'});
   await release(true,[40,110,200],100,true);            // over half, held
   await page.tap('#closeCatalog');
