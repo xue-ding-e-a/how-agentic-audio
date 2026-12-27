@@ -114,7 +114,7 @@ test('系统朗读收到逐词事件后按真实位置切换，不再叠加估�
   let timer;
   const env = {...api, playing:true, token:1,performance:{now:()=>1000}, clearTimeout,
     setInterval(fn){timer=fn; return 1;}, clearInterval(){timer=null;}};
-  vm.runInNewContext(source+`\ncueBlock={cues:splitCues('第一，第二，第三。'),start:0};showCue=i=>globalThis.position=i`,env);
+  vm.runInNewContext(source+`\ncueBlock={cues:splitCues('第一，第二，第三。'),index:0};showCue=i=>globalThis.position=i`,env);
   const u = {rate:1};
   env.trackSpeech(u,1);
   u.onstart();
@@ -224,16 +224,16 @@ test('手机页面：音频、倍速、定位、暂停、跳段和浏览器边�
   await page.tap('#locate');
   await centered(page);
   assert.ok(await visible());
-  // In timed mode the dock skips seconds. Select the first chapter to restart it.
+  // Re-selecting the current chapter must not rewind; explicitly jump to its first cue.
   await page.tap('#openCatalog');
   await page.locator('#chapters button').first().tap();
   await page.locator('#catalogDrawer').waitFor({state:'hidden'});
-  await until(first);
+  await until('把核心原理、设计取舍与动手实验串成一条清晰路线。');
   await page.tap('#openPlayback');
   await pick(page,'model','1');
   await pick(page,'rate','1');
   await page.tap('#closePlayback');
-  await page.tap('#play');
+  await page.locator('#paragraphs [data-cue]').first().dblclick();
   await page.waitForFunction(()=>!recording.paused && recording.duration > 23 && recording.duration < 25);
   await page.evaluate(()=>{recording.currentTime=17.75;});
   await until(list);
@@ -242,6 +242,8 @@ test('手机页面：音频、倍速、定位、暂停、跳段和浏览器边�
   await page.tap('#play');
   assert.match(await page.innerText('#play'), /暂停/);
   assert.equal(await page.textContent('#status'),'');
+  assert.ok(await page.evaluate(text => spoken.text.startsWith(text),list),'切换声音从当前句续读');
+  await page.locator('#paragraphs [data-cue]').first().dblclick();
   await page.evaluate(()=>spoken.onboundary({charIndex:spoken.text.indexOf('大语言模型')}));
   assert.equal(await active.textContent(),second);
   await centered(page);

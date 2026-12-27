@@ -89,7 +89,8 @@ const html = fs.readFileSync('pages/index.html', 'utf8');
     await p.evaluate(() => window.actions.pause());
     await waitPlayer('paused');
     assert.deepEqual(await queues(), [true,false]);
-    assert.equal(await p.innerText('#status'), '连续生成中');
+    // The closed drawer is visibility:hidden; innerText omits its status.
+    assert.equal(await p.textContent('#status'), '连续生成中');
     await p.evaluate(() => window.actions.play());
     await waitPlayer('playing');
     assert.equal(calls.filter(x => x === `tts/0/0/0/${alt}`).length, 2);

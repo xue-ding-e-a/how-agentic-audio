@@ -88,6 +88,11 @@ __READER_VIEW__
   </button>
 <!-- playback:end -->
 <div id="drawerShade" aria-hidden="true"></div>
+<dialog id="readingHistory" aria-labelledby="historyTitle" aria-describedby="historyNote">
+  <div class="row"><h2 class="serif" id="historyTitle">最近阅读</h2><button id="closeHistory" aria-label="关闭最近阅读">×</button></div>
+  <p id="historyNote"></p>
+  <div id="historyList"></div>
+</dialog>
 <dialog id="volumePanel" aria-labelledby="volumeTitle">
   <div class="row"><h2 id="volumeTitle">播放音量</h2><output id="volumeValue" for="volume">100%</output><button id="closeVolume" aria-label="关闭音量设置">×</button></div>
   <div id="volumeControls">
@@ -103,6 +108,7 @@ __READER_VIEW__
   <p>轻点正文或空白处隐藏顶栏和底部播放器。再点一下，或向上、向下滑动即可唤出。</p>
   <p>双击正文、标题、列表项或表格中的文字，从点中的小句开始听读。遇到链接，可双击该段的空白处。预置录音按原声逐句定位，其他音源没有时间标记时会估算起点。</p>
   <p>底栏显示段号时可拖动跳段；整段音频就绪后可按时间拖动或快进、后退 10 秒。段内高亮只在逗号（，）和句号（。）处切换。点底栏的定位按钮可回到当前小句。</p>
+  <p>目录中的「最近阅读」按章保存手动阅读位置和听书进度。点记录只定位，不会自动播放。原录音可按时间续听，切换声音或使用系统朗读时按小句定位。记录只在当前浏览器中保存，清除本站数据会移除记录。</p>
   <!-- generation:start -->
   <p>开启「自动缓存全书」后，密钥、网络和存储可用时就会从当前段生成到书末，再补齐前面缺的段落。未播放或暂停时也会按调用计费，建议使用限额密钥。</p>
   <p>关闭开关可停止自动生成，播放未缓存的段落仍会计费。切换音色会改为缓存新音色。已发出的请求可能仍会计费并保存。</p>
@@ -118,8 +124,8 @@ __READER_VIEW__
 </main><script type="module">
 const $=s=>document.querySelector(s), el=id=>$('#'+id), pages=el('pages'),rate=el('rate'),play=el('play'),status=el('status'),audio=new Audio();
 const online=location.protocol!=='file:', book=__BOOK__;
-let c=0,p=0,playing=false,token=0,loaded='',speech=!online,utter,finished=false,initialOffset=0;
-try{[c,p,rate.value,initialOffset=0]=JSON.parse(localStorage.howAiAudio)}catch{}
+let c=0,p=0,playing=false,token=0,loaded='',speech=!online,utter,finished=false;
+__READER_HISTORY__
 const catalog=el('chapters'), playbackDrawer=el('playbackDrawer');
 el('catalogSummary').textContent = `全书 ${book.length} 篇　·　${book.reduce((n,ch)=>n+ch.parts.length,0)} 段`;
 book.forEach(({title,id,parts},i)=>{
@@ -135,7 +141,10 @@ book.forEach(({title,id,parts},i)=>{
   button.append(number,track);
   button.onclick=()=>{
     closeDrawer();
-    go(i,0);
+    if (i === c) return;
+    const entry = historyFor(i);
+    if (entry) openPosition(entry, entry.browsing, playing);
+    else go(i,0);
   };
   catalog.append(button);
 });
@@ -151,15 +160,11 @@ function syncCatalog(){
 const recordingCues = __RECORDING_CUES__;
 // cues:start
 // cues:end
-function savePosition(){
-  remember('howAiAudio',JSON.stringify([c,p,rate.value,startOffset()]));
-}
 function mark(follow = true, offset = 0){
   paintCache();
   updateTimeline();
   paintVolume();
   markCue(follow, offset);
-  savePosition();
 }
 const volume=el('volume'), volumePanel=el('volumePanel'), volumeButton=el('openVolume');
 const AudioEngine=window.AudioContext||window.webkitAudioContext;
@@ -267,5 +272,7 @@ rate.onchange = () => {
 document.onkeydown = e => {
   if(e.code === 'Space' && e.target === document.body){e.preventDefault();play.click()}
 };
-draw();mark(true,initialOffset);ui();
+draw();
+restorePosition(recent[0]);
+ui();
 </script></html>

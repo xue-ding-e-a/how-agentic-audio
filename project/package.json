@@ -10,6 +10,7 @@
     "test:phone": "node --test test-phone.cjs test-listening.cjs",
     "test:player": "node test-player.cjs",
     "test:jump": "node test-paragraph-jump.cjs",
+    "test:history": "node test-history.cjs",
     "test:cues": "node --test --test-concurrency=1 test-reading-cues.cjs test-cue-sheet.cjs",
     "test:book": "node test-book.cjs",
     "test:book:browser": "node test-book-browser.cjs",

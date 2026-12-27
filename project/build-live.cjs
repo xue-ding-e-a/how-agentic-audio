@@ -16,6 +16,7 @@ function sheet(id, title, content) {
     .replaceAll('__TITLE_ID__', id + 'Title')
     .replaceAll('__TITLE__', title)
     .replace('__CLOSE__', 'close' + id[0].toUpperCase() + id.slice(1))
+    .replace('__HISTORY__', id === 'catalog' ? '<button id="openHistory" aria-haspopup="dialog" aria-controls="readingHistory">最近阅读</button>' : '')
     .replace('__CONTENT__', () => content.trimEnd());
 }
 function cueSheet(book, recorded) {
@@ -54,6 +55,7 @@ function build(relay = '', recorded = false) {
     .replace('__READER_VIEW__', () => read('reader-view.html'))
     .replace('__READER_STYLE__', () => read('reader-view.css').replace('__COVER__', 'data:image/webp;base64,' + cover) + '\n' + read('book.css'))
     .replace('__READER_CONTROLS__', () => read('reader-controls.js'))
+    .replace('__READER_HISTORY__', () => read('reader-history.js'))
     .replace('__DRAWER_STYLE__', () => read('reader-drawer.css'))
     .replace(/<!-- (catalog|playback):start -->\n([\s\S]*?)<!-- \1:end -->/g,
       (_, id, content) => sheet(id, id === 'catalog' ? '听书目录' : '听书设置', content));

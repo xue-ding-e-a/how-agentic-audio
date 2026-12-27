@@ -155,6 +155,8 @@ async function check(browser) {
   console.log('PASS:',total,'blocks, including',midTrack,'inside shared recordings,',shortCues,'cues');
 
   // Use the bundled preface sample for both a cache hit and a mock live response.
+  // Stop before clearing test data: pagehide now checkpoints active playback.
+  await page.click('#play');
   await page.evaluate(()=>{localStorage.readerModel='0';localStorage.removeItem('howAiAudio');});
   await page.reload();
   await cueAt(7,0).dblclick();

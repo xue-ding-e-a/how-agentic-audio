@@ -138,14 +138,14 @@ function bindCues(text, owners) {
   for (const item of replacements) item.text.replaceWith(...item.spans);
   return {cues, total:cues.at(-1).end};
 }
-function startOffset() { return cueBlock.cues[cueBlock.start].offset; }
+function startOffset() { return cueBlock.cues[cueBlock.index].offset; }
 function markCue(follow = true, offset = 0) {
   // Keep timing data local to this playback, not to the chapter or voice.
   if (!cueBlock) cueBlock = {...chapterCues[p], index:-1};
   // The book stores character offsets, not cue indexes. A saved position may
   // come from an older edition that didn't have this paragraph boundary.
-  cueBlock.start = Math.max(0, cueBlock.cues.findIndex(cue => cue.offset === offset));
-  showCue(cueBlock.start, false);
+  const index = Math.max(0, cueBlock.cues.findIndex(cue => cue.offset === offset));
+  showCue(index, false);
   if (follow) focusText(p === 0 && !offset);
 }
 function positionCue({owner, spans}, instant = false) {
@@ -177,6 +177,7 @@ function positionCue({owner, spans}, instant = false) {
 }
 function focusText(instant = false) {
   followCue = true;
+  restoredTop = -1;
   reflectFollow();
   positionCue(cueBlock.cues[cueBlock.index], instant);
 }
@@ -206,6 +207,7 @@ function showCue(index, follow = followCue) {
   next.owner.classList.add('on');
   for (const span of next.spans) span.className = 'reading-cue';
   block.index = index;
+  if (playing && model.value === '2' && old) savePosition();
 }
 function cueSeconds(index) {
   // Measured starts are absolute media times, independent of playbackRate,
@@ -285,7 +287,7 @@ async function analyzeCues(blob, job) {
 }
 function trackSpeech(utterance, t) {
   stopCue();
-  const { cues, total, start:first } = cueBlock;
+  const { cues, total, index:first } = cueBlock;
   showCue(first);
   let start, anchor = cues[first].units, lastBoundary = -1;
   utterance.onstart = () => { start = performance.now(); };

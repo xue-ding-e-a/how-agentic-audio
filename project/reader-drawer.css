@@ -17,6 +17,21 @@
 .sheet h2{margin:15px 0 0;font-size:26px;letter-spacing:.08em}
 .sheet h2 small{display:block;font-size:12px;letter-spacing:.12em;font-weight:500}
 .drawerClose{border-radius:50%;background:#fffdf06b}
+#openHistory{margin:0 6px 0 auto;padding:0 11px;background:#fffdf0cf;color:var(--green);border-radius:22px;font-size:14px;font-weight:600}
+#readingHistory{padding:0;overflow:hidden}
+#readingHistory[open]{display:flex;flex-direction:column}
+#readingHistory .row{padding:10px 14px 4px 22px}
+#closeHistory{font-size:24px;border-radius:50%}
+#historyNote{margin:0 22px 12px;font-size:13px}
+#historyList{overflow-y:auto;overscroll-behavior:contain;padding:0 18px 12px}
+#historyList section{border-top:1px solid var(--hairline);padding:12px 0 8px}
+#historyList h3{font-size:15px;margin:0 4px 4px;display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+#historyList small{color:#526d63;white-space:nowrap;font-weight:400;font-variant-numeric:tabular-nums}
+#historyList button{width:100%;font-size:14px;gap:10px;justify-content:start;padding:0 5px;white-space:nowrap}
+#historyList button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+#historyList button::after{content:'›';font-size:20px;margin-left:auto}
+#historyList button:active{background:#175a4c12}
+@media(max-width:350px){#catalogDrawer .head{padding-inline:16px 10px}#catalogDrawer h2{font-size:21px}#openHistory{padding:0 8px;font-size:13px}}
 .drawerBody{overflow-y:auto;flex:1;display:flex;flex-direction:column;overscroll-behavior:contain;padding:18px 20px calc(18px + var(--safe))}
 #catalogSummary{font:500 12px/1.2 system-ui;color:var(--muted);letter-spacing:.16em;margin:8px 5px 14px}
 #chapters button{border-radius:13px;justify-content:start;text-align:start;width:100%;gap:14px;padding:12px 10px;font-size:16px;min-height:74px}

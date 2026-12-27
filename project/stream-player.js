@@ -20,6 +20,7 @@ function mediaState(state) {
   } catch {}
 }
 function stop() {
+  checkpoint();
   playing = false;
   token++;
   if (typeof stopCue === 'function') stopCue();
@@ -33,24 +34,32 @@ function stop() {
   mediaState('paused');
   ui('', finished ? 'finished' : 'paused');
 }
-function go(i, j, start = playing, follow = true, offset = 0) {
+function go(i, j, start = playing, follow = true, offset = 0, entry = null) {
   stop();
   load?.abort();
   load = null;
   resumeAt = 0;
   if (primed?.index !== starts[i] + j || primed?.s !== selection) primed = null;
   finished = false;
-  if (i !== c) { c = i; draw(); }
+  const changedChapter = i !== c;
+  // Auto-advance starts at the next chapter's first cue, but must not erase
+  // an independent reading location saved in that chapter.
+  if (changedChapter) { c = i; readSpot = historyFor(i)?.view; draw(); }
   p = j;
   if (typeof resetCue === 'function') resetCue();
-  mark(follow, offset);
+  if (entry) restorePosition(entry);
+  else {
+    hasAudio = false;
+    mark(follow, offset);
+  }
+  savePosition();
   if (start) run(); else ui();
 }
 function selectSound(voiceId) {
   const start = playing;
   stop();
   chooseVoice(voiceId);
-  go(c, p, start, true, startOffset());
+  go(c, p, start, followCue, startOffset());
 }
 model.onchange = () => {
   if (model.value === '3') {
@@ -107,6 +116,11 @@ async function begin(job) {
       seekToCue(job.seekCue);
       job.seekCue = 0;
     } else if (resumeAt < audio.duration) audio.currentTime = resumeAt;
+    else if (cueBlock.index) {
+      await job.analysis;
+      if (job !== load || !playing) return;
+      seekToCue(cueBlock.index);
+    }
     resumeAt = 0;
   }
   job.started = true;
@@ -188,6 +202,8 @@ async function run() {
   ui(loading, 'busy');
   if (s.model === 2) {
     if (!window.speechSynthesis) return fail(Error('浏览器不支持朗读'));
+    hasAudio = true;
+    savePosition();
     utter = new SpeechSynthesisUtterance(book[c].parts[p].s.slice(startOffset()));
     utter.lang = 'zh-CN'; utter.rate = +rate.value;
     utter.onend = () => { if (t === token) step(1, true); };
@@ -202,7 +218,7 @@ async function run() {
     return;
   }
   const job = load = new AbortController();
-  job.seekCue = resumeAt ? 0 : cueBlock.start;
+  job.seekCue = resumeAt ? 0 : cueBlock.index;
   for (let attempt = 0; t === token; attempt++) {
     try {
       if (attempt) ui(loading, 'busy');

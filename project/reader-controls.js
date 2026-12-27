@@ -62,19 +62,22 @@ function tappedOffset(target, event) {
   return +target.dataset.offset;
 }
 function playParagraph(target, offset = +target.dataset.offset) {
+  flushView();
   const part = +target.dataset.part;
   if (part === p && playing && load && !load.started) {
     // A second choice while loading changes the destination, not the request.
     mark(true, offset);
     resumeAt = 0;
-    load.seekCue = cueBlock.start;
+    load.seekCue = cueBlock.index;
+    savePosition();
     return;
   }
   if (part !== p || !timedAudio()) return go(c, part, true, true, offset);
   // Several paragraphs can share the MP3 already attached to the player.
   finished = false;
   mark(true, offset);
-  seekToCue(cueBlock.start);
+  seekToCue(cueBlock.index);
+  savePosition();
   if (!playing) run();
 }
 // Mobile browsers don't consistently emit dblclick. Pair completed taps only;
@@ -174,7 +177,12 @@ function reflectFollow() {
   el('autoFollow').checked = followCue;
   el('locate').classList.toggle('browsing', !followCue);
 }
-el('locate').onclick = () => focusText();
+function rejoinAudio() {
+  flushView();
+  focusText();
+  savePosition();
+}
+el('locate').onclick = rejoinAudio;
 function setSize(size) {
   paragraphs.dataset.size = size;
   for (const b of prefs.querySelectorAll('[data-size]')) b.setAttribute('aria-pressed', String(size === b.dataset.size));
@@ -191,7 +199,7 @@ lessMotion.onchange = () => {
   remember('readerLessMotion',lessMotion.checked?'on':'off');
   applyMotion();
 };
-el('autoFollow').onchange = () => el('autoFollow').checked ? focusText() : browseText();
+el('autoFollow').onchange = () => el('autoFollow').checked ? rejoinAudio() : browseText();
 el('typeSettings').onclick = () => {
   reflectFollow();
   el('quickSwipe').checked = el('shortSwipe').checked;
@@ -208,6 +216,7 @@ el('closePrefs').onclick = () => prefs.close();
 const readerResize = new ResizeObserver(() => {
   el('art').style.minHeight = '';
   if (followCue && cueBlock && !document.hidden) positionCue(cueBlock.cues[cueBlock.index], true);
+  else if (!followCue && !document.hidden) restoreView();
 });
 readerResize.observe(pages);
 readerResize.observe(paragraphs);
@@ -297,7 +306,9 @@ function seekToCue(index) {
 function seekSeconds(t) {
   if (!timedAudio()) return;
   audio.currentTime = Math.max(0, Math.min(audio.duration-.01,t));
+  finished = false;
   if (cueBlock) showCue(cueAt(audio.currentTime));
+  savePosition();
   updateTimeline();
 }
 el('backward').onclick = () => timedAudio() ? seekSeconds(audio.currentTime-10) : step(-1);
