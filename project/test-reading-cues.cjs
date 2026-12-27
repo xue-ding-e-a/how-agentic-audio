@@ -176,15 +176,20 @@ test('手机页面：音频、倍速、定位、暂停、跳段和浏览器边�
   const scroll = () => page.locator('#pages').evaluate(el => el.scrollTop);
   const firstTop = await scroll();
   assert.equal(await active.count(),1);
-  const styles = await active.evaluate(cue => {
-    const paragraph = getComputedStyle(cue.parentElement);
-    const other = getComputedStyle(document.querySelector('#pages button:not(.on)'));
-    return {
-      plain: ['backgroundColor','backgroundImage','boxShadow','color'].every(k => paragraph[k] === other[k]),
-      highlighted: getComputedStyle(cue).backgroundColor !== paragraph.backgroundColor
-    };
-  });
-  assert.deepEqual(styles, {plain:true, highlighted:true});
+  const checkHighlight = async () => {
+    const styles = await active.evaluate(async cue => {
+      await Promise.all(cue.getAnimations().map(a => a.finished));
+      const paragraph = cue.closest('p');
+      const others = [...document.querySelectorAll('#paragraphs p')].filter(p => p !== paragraph);
+      return {
+        cue: getComputedStyle(cue).backgroundColor,
+        paragraph: getComputedStyle(paragraph).backgroundColor,
+        othersClear: others.every(p => getComputedStyle(p).backgroundColor === 'rgba(0, 0, 0, 0)')
+      };
+    });
+    assert.deepEqual(styles, {cue:'rgb(213, 232, 217)', paragraph:'rgba(213, 232, 217, 0.4)', othersClear:true});
+  };
+  await checkHighlight();
   await page.tap('#play');
   await until(second);
   await centered(page);
@@ -207,11 +212,14 @@ test('手机页面：音频、倍速、定位、暂停、跳段和浏览器边�
   await page.waitForFunction(()=>!recording.paused && recording.duration > 80);
   assert.match(await active.textContent(),/^Hello-Agents/);
   await centered(page);
+  await checkHighlight();
   const secondTop = await scroll();
   assert.ok(secondTop > firstTop);
   await page.evaluate(()=>{recording.currentTime=86;});
   await until('把核心原理、设计取舍与动手实验串成一条清晰路线。');
   await centered(page);
+  assert.equal(await active.evaluate(cue => cue.closest('p').querySelectorAll('[data-part]').length),2,'自然段跨两段录音');
+  await checkHighlight();
   assert.ok(await scroll() > secondTop,'同一音频内跨自然段也要滚动');
   const visible = () => active.evaluate(el=>{
     const r=el.getBoundingClientRect(),v=document.getElementById('pages').getBoundingClientRect();

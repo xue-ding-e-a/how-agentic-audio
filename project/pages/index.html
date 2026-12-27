@@ -156,7 +156,12 @@ h1.long{font-size:clamp(21px,5.75vw,31px);letter-spacing:.015em;max-width:95%}
 #pages button{display:block;width:100%;border-radius:0;text-align:justify;white-space:pre-line;letter-spacing:inherit;margin:0 0 1.02em;min-height:0;transform:none;transition:none;overflow-wrap:anywhere}
 #pages .head::first-line{font-weight:650;color:#183e35}
 #pages .head{margin-top:1.35em}
-#pages .reading-cue{color:#103f37;background:#d5e8d9;box-shadow:inset 0 -1px #a4cbb7;border-radius:4px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+#paragraphs{--cue-rgb:213 232 217;--paragraph-tint:rgb(var(--cue-rgb) / 40%)}
+/* A paragraph can span recordings. Tint the whole block without changing its bounds. */
+#paragraphs :is(p,li,h2,h3,th,td):has(> [data-part].on){background-color:var(--paragraph-tint);border-radius:6px}
+#paragraphs :is(p,li,h3):has(> [data-part].on){box-shadow:0 0 0 .32em var(--paragraph-tint)}
+#paragraphs h2:has(> [data-part].on){background-clip:content-box}
+#pages .reading-cue{color:#103f37;background:rgb(var(--cue-rgb));box-shadow:inset 0 -1px #a4cbb7;border-radius:4px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 #pages .on>span{transition:background-color .12s ease-out}
 #mist{position:absolute;inset:auto 0 0;height:calc(var(--safe) + 24px);pointer-events:none;z-index:1;background:linear-gradient(transparent,var(--paper) 24px)}
 #dock{position:absolute;z-index:4;inset:auto 12px calc(var(--safe) + var(--dock-gap));height:var(--dock-height);max-width:304px;margin:auto;contain:layout style}
