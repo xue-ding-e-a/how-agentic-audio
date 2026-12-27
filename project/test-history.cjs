@@ -59,6 +59,17 @@ async function test(browser) {
   assert.match(await page.innerText('#historyNote'), /还没有/);
   await page.tap('#closeHistory');
   await page.tap('#closeCatalog');
+  // A prior edition recorded a single cue at offset 39 across the colon.
+  // Restore the new right-hand phrase from the saved clock, before any fetch.
+  await page.evaluate(key => {
+    const row = {id:'preface',key,offset:39,time:11,source:'0-0-0.mp3',heard:true};
+    localStorage.howAiAudio=JSON.stringify([0,0,'1',39,{version:1,recent:[row]}]);
+  },book[0].parts[0].key);
+  await reload();
+  assert.equal(await active.textContent(),'如果模型不只是回答问题，');
+  await page.evaluate(() => localStorage.howAiAudio = '[0,0,"1",53]');
+  await reload();
+  assert.equal(await active.getAttribute('data-cue'),'51','旧字符偏移落入当前小句');
   await page.evaluate(() => localStorage.howAiAudio = '[1,5,"1.25"]');
   await reload();
   assert.equal(await page.inputValue('#scrubber'),'5');

@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
-const {splitCues} = require('./reading-cues.js');
+const {splitRecording} = require('./reading-cues.js');
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
 function section(html, start, end, text) {
   const a = html.indexOf(start), b = html.indexOf(end, a + start.length);
@@ -25,10 +25,11 @@ function cueSheet(book, recorded) {
   function add(file, {s,key}, model) {
     const row = source[file];
     const id = model+':'+key;
-    const count = s.split('\n').flatMap(splitCues).length;
+    const cues = splitRecording(s);
     if (row?.key !== key || !Number.isSafeInteger(row.ms) || !/^[0-9a-f]{64}$/.test(row.sha256) ||
         row.local && (!/^[0-9a-f]{64}$/.test(row.local[0]) || !Number.isSafeInteger(row.local[1])) ||
-        row.starts.length !== count || row.starts[0] !== 0 ||
+        row.offsets?.length !== cues.length || cues.some((cue,i) => cue.offset !== row.offsets[i]) ||
+        row.starts.length !== cues.length || row.starts[0] !== 0 ||
         row.starts.some((t,i) => !Number.isSafeInteger(t) || t>=row.ms || i>0 && t<=row.starts[i-1])) {
       throw Error('Missing or stale cue sheet: '+file);
     }

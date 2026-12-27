@@ -12,22 +12,41 @@ const source = read('reading-cues.js').trimEnd();
 const api = { pages:{addEventListener(){}}, audio:{addEventListener(){}}, document:{addEventListener(){}} };
 vm.runInNewContext(source, api);
 
-test('仅在逗号和句号处分隔，保留原文、引号和朗读偏移', () => {
-  const pieces = ['她问：“第 1.2 节，','3.14 和 1,000 吗？！”好的……\nAI test, 12:30 见。', '他说：“甲、乙；丙。”\n','下一句'];
-  const split = s => Array.from(api.splitCues(s), cue => cue.text);
+const split = s => Array.from(api.splitCues(s), cue => cue.text);
+test('自然停顿：连续问句、引号和组合标点不串句，冒号两侧都够长才拆开', () => {
+  const pieces = ['她问：“第 1.2 节，','3.14 和 1,000 吗？！”','好的……\nAI test, ', '12:30 见。', '他说：“甲、乙；','丙。”\n','下一句'];
   assert.deepEqual(split(pieces.join('')), pieces);
-  const unbroken = '甲、乙：丙；丁？戊！己……庚——辛\nA. B, C! D? E; F: G';
-  assert.deepEqual(split(unbroken), [unbroken]);
+  assert.deepEqual(split('先做什么？再做什么！请回答；然后，继续。'),['先做什么？','再做什么！','请回答；','然后，','继续。']);
+  assert.deepEqual(split('上篇：智能体基础。越来越多开发者开始思考：如果模型不只是回答问题，应该怎么办？'),
+    ['上篇：智能体基础。','越来越多开发者开始思考：','如果模型不只是回答问题，','应该怎么办？']);
+  assert.deepEqual(split('真正的答案只有一个：不行。'),['真正的答案只有一个：不行。']);
+  assert.deepEqual(split('“开始？！”  “结束。”， 再试，，  。'),['“开始？！”  ','“结束。”， ','再试，，  。']);
+  assert.deepEqual(split('奖励 R1，…，RK。'),['奖励 R1，…，','RK。']);
   assert.deepEqual(split('先理解目标，规划步骤、调用工具、观察反馈。结束'), ['先理解目标，','规划步骤、调用工具、观察反馈。','结束']);
+});
+
+test('中英混排不切开小数、时间、版本、网址和代码参数', () => {
+  const pieces = ['Dr. Li, ', 'see v1.2.3. ', 'Ready? ', 'Yes! ', 'Go; ', 'next.'];
+  assert.deepEqual(split(pieces.join('')),pieces);
+  for (const text of ['3.14 和 1,000,000，','12:30 及 17：00。','读取 ../.env 和 main.py，',
+    '访问 https://example.org/a?x=1&y=2。','向量 (1.5, 1) 和区间 [start, end)，',
+    'additionalProperties: False 表示不接受额外字段。','取 {"name": "A.md"} 的值。']) {
+    assert.deepEqual(split(text+'结束'), [text,'结束']);
+  }
+});
+
+test('全书小句精确覆盖朗读原文，不生成孤立标点或空白', () => {
   const book = JSON.parse(html.split(' book=')[1].split(';\nlet c=')[0]);
   for (const {parts} of book) for (const {s} of parts) {
     let start = 0;
-    for (const cue of api.splitCues(s)) {
+    for (const cue of api.splitRecording(s)) {
+      if (s[start] === '\n') start++;
       assert.equal(cue.offset, start);
       assert.match(cue.text, /[\p{L}\p{N}\p{S}]/u);
+      assert.doesNotMatch(cue.text,/^[，。！？；、：…]/u);
       start += cue.text.length;
       assert.equal(cue.text, s.slice(cue.offset,start));
-      if (start < s.length) assert.match(cue.text, /[，。][”’」』》】）)\]"']*\s*$/u);
+      if (start < s.length && s[start] !== '\n') assert.match(cue.text, /[，。！？；：,!?;:.][”’」』》】）)\]"']*\s*$/u);
     }
     assert.equal(start,s.length);
   }
@@ -125,6 +144,24 @@ test('系统朗读收到逐词事件后按真实位置切换，不再叠加估�
   assert.equal(env.position,1);
   u.onboundary({name:'word',charIndex:6});
   assert.equal(env.position,2);
+});
+
+test('从中间续读：同文、跨段、表情与乱序事件仍按原文偏移定位', () => {
+  const text = '导语：开始。\n📖继续？继续？继续！\n最后。';
+  const env = {...api, text, playing:true, token:3, performance:{now:()=>100}, clearTimeout,
+    setInterval(){},clearInterval(){}};
+  vm.runInNewContext(source+`\ncueBlock={cues:splitRecording(text),index:1};showCue=i=>globalThis.position=i`,env);
+  const u = {rate:1};
+  env.trackSpeech(u,3);
+  const word = charIndex => u.onboundary({name:'word',charIndex});
+  word(4); assert.equal(env.position,1);
+  word(5); assert.equal(env.position,2);
+  word(999); word(0); assert.equal(env.position,2);
+  word(8); assert.equal(env.position,3);
+  word(12); assert.equal(env.position,4);
+  const cues = api.splitRecording(text);
+  assert.equal(api.cueAtOffset(cues,text.lastIndexOf('续')),3,'旧书签在小句内部');
+  assert.equal(api.cueAtOffset(cues,text.length),0,'越界的旧书签');
 });
 
 const playwright = process.env.PLAYWRIGHT_CORE || path.join(__dirname,'tests/node_modules/playwright-core');

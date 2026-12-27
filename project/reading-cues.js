@@ -1,13 +1,45 @@
-// Reading cues: keep the original paragraph as the playback/cache unit.
+// Reading cues: keep the original recording as the playback/cache unit. Scan
+// the unmodified string so DOM, SpeechSynthesis and bookmarks use UTF-16 offsets.
+function phraseBreaks(text) {
+  const breaks = [];
+  // Skip technical tokens rather than splitting URLs, decimals, file names,
+  // initials or thousands. ASCII punctuation inside vectors/JSON isn't prose.
+  const tokens = /(?:https?:\/\/|www\.)[\w./?&=%#~:+@-]*[\w/#]|\b(?:[a-z]\.){2,}|\b(?:mr|mrs|ms|dr|prof|etc|vs)\.|[()[\]{}]|[，。！？；：,!?;:]|\.+/giu;
+  let depth = 0;
+  for (const {0:mark,index} of text.matchAll(tokens)) {
+    if ('([{'.includes(mark)) { depth++; continue; }
+    if (')]}'.includes(mark)) { depth = Math.max(0,depth-1); continue; }
+    if (/^\w/.test(mark) || depth && /^[,;:.]+$/.test(mark)) continue;
+    if (mark === '.' && /[\w/]/.test(text[index+1] || '')) continue;
+    if (mark.startsWith('..') && text[index+mark.length] === '/') continue;
+    if (mark === ',' && /\d/.test(text[index-1]) && /^\d{3}(?!\d)/.test(text.slice(index+1))) continue;
+    // Times, URL schemes and inline key/value fragments such as max_calls: 3.
+    if (mark === '：' && /\d/.test(text[index-1]) && /\d/.test(text[index+1])) continue;
+    if (mark === ':' && /^(?:\/|\s*(?:\d|<\w+>|(?:true|false|null)\b))/i.test(text.slice(index+1))) continue;
+    let end = index + mark.length;
+    while (end < text.length && /[”’」』》】〉）)\]}…]/.test(text[end])) end++;
+    // A straight quote just after a separator may instead open the next phrase.
+    if (/["']/.test(text[end]) && !/[\p{L}\p{N}]/u.test(text[end+1] || '')) end++;
+    while (end < text.length && /\s/.test(text[end])) end++;
+    const last = breaks.at(-1);
+    if (last && index <= last.end) {
+      last.end = Math.max(last.end,end);
+      last.colon = false;
+    } else breaks.push({index,end,colon:mark === '：' || mark === ':'});
+  }
+  return breaks;
+}
+
 function splitCues(text) {
-  const pieces = [];
-  // Only ， and 。 advance the highlight. Keep closing quotes with the phrase.
-  const breaks = /[，。]+[”’」』》】）)\]"']*\s*/gu;
+  const pieces = [], breaks = phraseBreaks(text);
+  const length = s => (s.match(/[\p{L}\p{N}]/gu) || []).length;
   let start = 0;
-  for (const match of text.matchAll(breaks)) {
-    if (!/[\p{L}\p{N}\p{S}]/u.test(text.slice(start, match.index))) continue;
-    const end = match.index + match[0].length;
-    pieces.push(text.slice(start, end));
+  for (const [i,{index,end,colon}] of breaks.entries()) {
+    const left = text.slice(start,index);
+    if (!/[\p{L}\p{N}\p{S}]/u.test(left)) continue;
+    // Keep short labels such as “上篇：智能体基础” and lists joined by 、 intact.
+    if (colon && (length(left) < 6 || length(text.slice(end,breaks[i+1]?.index)) < 6)) continue;
+    pieces.push(text.slice(start,end));
     start = end;
   }
   const tail = text.slice(start);
@@ -31,8 +63,24 @@ function splitCues(text) {
   });
 }
 
-// Reuse the exact same splitter for the offline alignment build.
-if (typeof module !== 'undefined') module.exports = {splitCues};
+// Each newline separates DOM owners, including headings and table cells. It
+// takes one character in the recording transcript but has no painted span.
+function splitRecording(text) {
+  const cues = [];
+  let offset = 0;
+  for (const line of text.split('\n')) {
+    const units = cues.at(-1)?.end || 0;
+    for (const cue of splitCues(line)) {
+      cue.offset += offset;
+      cue.units += units;
+      cue.end += units;
+      cues.push(cue);
+    }
+    offset += line.length + 1;
+  }
+  return cues;
+}
+if (typeof module !== 'undefined') module.exports = {splitCues, splitRecording};
 
 // Match likely punctuation to nearby silences, in order. There needn't be
 // a pause for every delimiter, and speakers can pause inside a phrase as well.
@@ -97,56 +145,65 @@ function bindChapter(parts) {
   chapterCues = parts.map(({s}, i) => bindCues(s, owners[i]));
 }
 function bindCues(text, owners) {
-  const cues = [], replacements = [];
+  const cues = splitRecording(text), replacements = [];
+  let index = 0;
   for (const [i,owner] of owners.entries()) {
     const offset = +owner.dataset.offset;
     const end = owners[i+1] ? +owners[i+1].dataset.offset - 1 : text.length;
-    // A recording can span a heading, several paragraphs and a skipped figure.
-    // Keep cues on the right side of those boundaries even without punctuation.
-    const local = splitCues(text.slice(offset,end));
-    const units = cues.at(-1)?.end || 0;
-    for (const cue of local) {
-      cue.offset += offset;
-      cue.units += units;
-      cue.end += units;
-      cue.owner = owner;
-      cue.spans = [];
-      cues.push(cue);
-    }
+    if (cues[index]?.offset !== offset) throw Error('自然段和朗读起点不一致');
     const walker = document.createTreeWalker(owner,NodeFilter.SHOW_TEXT);
-    let pos = offset, index = 0, node;
+    let pos = offset, node;
     while ((node = walker.nextNode())) {
       if (node.parentElement.closest('.citation') || !node.length) continue;
+      if (text.slice(pos,pos+node.length) !== node.data) throw Error('正文和朗读文字不一致');
       const spans = [];
       let start = 0;
       while (start < node.length) {
-        if (local[index+1]?.offset === pos) index++;
-        const size = Math.min(node.length-start, (local[index+1]?.offset ?? end)-pos);
+        const cue = cues[index];
+        if (pos === cue.offset) {
+          cue.owner = owner;
+          cue.spans = [];
+        }
+        const size = Math.min(node.length-start, cue.offset+cue.text.length-pos);
         if (size <= 0) throw Error('正文和朗读位置不一致');
         const span = document.createElement('span');
-        span.dataset.cue = local[index].offset;
+        span.dataset.cue = cue.offset;
         span.textContent = node.data.slice(start,start+size);
-        local[index].spans.push(span);
+        cue.spans.push(span);
         spans.push(span);
         pos += size;
         start += size;
+        if (pos === cue.offset+cue.text.length) index++;
       }
       replacements.push({text:node,spans});
     }
     if (pos !== end) throw Error('正文和朗读长度不一致');
   }
+  if (index !== cues.length) throw Error('正文和朗读小段数量不一致');
   for (const item of replacements) item.text.replaceWith(...item.spans);
   return {cues, total:cues.at(-1).end};
 }
 function startOffset() { return cueBlock.cues[cueBlock.index].offset; }
+function cueAtOffset(cues, offset) {
+  const last = cues.at(-1);
+  if (!Number.isInteger(offset) || offset < 0 || offset >= last.offset + last.text.length) return 0;
+  return cues.findLastIndex(cue => cue.offset <= offset);
+}
 function markCue(follow = true, offset = 0) {
   // Keep timing data local to this playback, not to the chapter or voice.
-  if (!cueBlock) cueBlock = {...chapterCues[p], index:-1};
-  // The book stores character offsets, not cue indexes. A saved position may
-  // come from an older edition that didn't have this paragraph boundary.
-  const index = Math.max(0, cueBlock.cues.findIndex(cue => cue.offset === offset));
+  const restoring = !cueBlock && resumeAt > 0;
+  if (!cueBlock) {
+    cueBlock = {...chapterCues[p], index:-1};
+    // Only the bundled take is known before loading bytes. Its saved clock
+    // can identify a newly split phrase even if the old bookmark predates it.
+    if (sampleName(selection,current())) {
+      const row = recordingCues[model.value + ':' + book[c].parts[p].key];
+      if (row?.starts.length === cueBlock.cues.length) cueBlock.starts = row.starts;
+    }
+  }
+  const index = restoring && cueBlock.starts ? cueAt(resumeAt) : cueAtOffset(cueBlock.cues, offset);
   showCue(index, false);
-  if (follow) focusText(p === 0 && !offset);
+  if (follow) focusText(p === 0 && !index);
 }
 function positionCue({owner, spans}, instant = false) {
   const table = owner.closest('.table-scroll');
@@ -293,10 +350,10 @@ function trackSpeech(utterance, t) {
   utterance.onstart = () => { start = performance.now(); };
   utterance.onboundary = event => {
     if (t !== token || !playing || !Number.isInteger(event.charIndex) || event.charIndex < lastBoundary) return;
-    lastBoundary = event.charIndex;
     const position = cues[first].offset + event.charIndex;
-    let i = first;
-    while (i + 1 < cues.length && cues[i+1].offset <= position) i++;
+    if (event.charIndex < 0 || position >= cues.at(-1).offset + cues.at(-1).text.length) return;
+    lastBoundary = event.charIndex;
+    const i = cueAtOffset(cues,position);
     showCue(i);
     start = performance.now();
     // Do not let guessed speed run ahead of real word callbacks.

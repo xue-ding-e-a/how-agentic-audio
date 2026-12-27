@@ -7,28 +7,28 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
-const {splitCues} = require('./reading-cues.js');
+const {splitRecording} = require('./reading-cues.js');
 const hash = data => createHash('sha256').update(data).digest('hex');
 const root = path.resolve(__dirname, '..');
 const digits = '零一二三四五六七八九';
 
 // Individually checked waveform attacks (ms, before the 30 ms lead). Key by
-// MP3 digest, not text: a replacement recording needs its own review.
+// MP3 digest and absolute transcript offset, never a mutable cue ordinal.
 const reviewed = {
   // Table 3-1: mixed-language numbers, recognized as a stretch of non-speech.
   '2c1f51b1ac173920910eae99ac67dfe735988f921e3a7e41a29cdc1c3f743732':
-    {6:18770, 7:20000, 8:23100, 9:25680, 10:30280,
-    11:34850, 12:36120, 13:39850, 14:42280, 15:46910, 16:52490},
+    {73:18770, 77:20000, 86:23100, 94:25680, 104:30280,
+    114:34850, 118:36120, 128:39850, 136:42280, 147:46910, 157:52490},
   // 连读：“需要区分的是，这种容量超限…”
-  '4241e22236839fde192ffa84b09ffce7a6b32e821cb7ca7f4c1cc4545fde5854': {11:39410},
+  '4241e22236839fde192ffa84b09ffce7a6b32e821cb7ca7f4c1cc4545fde5854': {186:39410},
   // “CrossEncoder” and “retrieval.py” share an ASR subword across a pause.
-  'e227eac3a56460d14253026711fef19064f75ad999fd2840641ba34927d4be68': {2:8880},
+  'e227eac3a56460d14253026711fef19064f75ad999fd2840641ba34927d4be68': {51:8880},
   // “1，Aτ” runs together; the audible pause is *after* A, before τ.
-  '08b4470d490729702714dada1e8e36d9d42cb5b0a1b9529037387c98256dd526': {14:68460},
+  '08b4470d490729702714dada1e8e36d9d42cb5b0a1b9529037387c98256dd526': {325:68460},
   // Short or unbroken transitions: 文件→未移动, 类似地→开源, ht→参数.
-  'f339f0669251bfb1e705a5e60ec256fca21027ab5d2984970bc6782dd9919a13': {10:27860},
-  '7039e97159faa959de6d7ff66353e52d5ba9c9e73e047ccbd05c63dd956dc06f': {1:750},
-  '5339dfd36022903bcc9a484bfa60241fce7305250f44f57f4ebb21dd4879a1ed': {5:21440},
+  'f339f0669251bfb1e705a5e60ec256fca21027ab5d2984970bc6782dd9919a13': {138:27860},
+  '7039e97159faa959de6d7ff66353e52d5ba9c9e73e047ccbd05c63dd956dc06f': {4:750},
+  '5339dfd36022903bcc9a484bfa60241fce7305250f44f57f4ebb21dd4879a1ed': {93:21440},
 };
 
 function number(s) {
@@ -130,9 +130,10 @@ function align(cues, {ms, levels, tokens}, checked = {}) {
       - Math.min(g.duration, 420)*.55;
     const gap = options.sort((a,b)=>score(a)-score(b))[0];
     const snap = gap && (gap.to>=before+40 && gap.from<=after+80 && gap.to<=after+280 || score(gap)<150);
-    const time = checked[i] ? checked[i]-30 : snap ? gap.to - 30 : Math.round(Math.max(before+30, target));
+    const attack = checked[cues[i].offset];
+    const time = attack ? attack-30 : snap ? gap.to - 30 : Math.round(Math.max(before+30, target));
     const start = Math.max(starts.at(-1)+80, Math.min(ms-(cues.length-i)*80, time));
-    diagnostics.push({i, start, reviewed:!!checked[i], gap:snap ? gap.duration : 0, target:Math.round(target), lo, hi,
+    diagnostics.push({i, offset:cues[i].offset, start, reviewed:!!attack, gap:snap ? gap.duration : 0, target:Math.round(target), lo, hi,
       skipped:r-l-1, spoken:spoken.slice(left+1,right), missing:text.slice(l+1,r),
       prev:cues[i-1].text.slice(-15), next:cues[i].text.slice(0,20)});
     starts.push(start);
@@ -154,9 +155,9 @@ function generate(cache, partial, local) {
     const input = path.join(cache,digest+'.json');
     if (partial && !fs.existsSync(input)) continue;
     const data = JSON.parse(fs.readFileSync(input, 'utf8'));
-    const cues = s.split('\n').flatMap(splitCues);
+    const cues = splitRecording(s);
     const {starts,diagnostics,match} = align(cues,data,reviewed[digest]);
-    output[file] = {key, sha256:digest, ms:data.ms, starts};
+    output[file] = {key, sha256:digest, ms:data.ms, offsets:cues.map(cue=>cue.offset), starts};
     // Verified alternate encodings of this take survive rebuilds even on a
     // computer without the original high-bitrate local cache.
     if (previous[file]?.sha256 === digest && previous[file].local) output[file].local = previous[file].local;

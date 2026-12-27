@@ -58,8 +58,9 @@ async function check(browser) {
   const second = '大语言模型带来了新的软件开发方式。';
   assert.equal(await page.locator('.reading-cue').textContent(),second);
   assert.equal(await page.evaluate(()=>calls.at(-1).text),book[0].parts[0].s.slice('过去几年，'.length));
-  await doubleTap(cueAt(7,2));
   const later = '究竟由哪些机制共同构成，';
+  const laterCue = at(7).getByText(later,{exact:true});
+  await doubleTap(laterCue);
   assert.equal(await page.locator('.reading-cue').textContent(),later);
   assert.equal(await page.evaluate(()=>calls.at(-1).text),book[0].parts[1].s.slice(book[0].parts[1].s.indexOf(later)));
   await page.reload();
@@ -165,7 +166,7 @@ async function check(browser) {
   assert(await time()>10 && await time()<40);
   assert.equal(await active.getAttribute('data-offset'),'110');
   const firstTime = await time();
-  await doubleTap(cueAt(7,2));
+  await doubleTap(laterCue);
   await page.waitForFunction(()=>!recording.seeking && !recording.paused);
   assert(await time()>firstTime+2,'same paragraph should seek forward to the selected phrase');
   assert.equal(await page.locator('.reading-cue').textContent(),later);

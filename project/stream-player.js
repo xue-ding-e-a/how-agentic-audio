@@ -20,6 +20,9 @@ function mediaState(state) {
   } catch {}
 }
 function stop() {
+  // A pause or voice change may land just after a boundary but before the
+  // next timeupdate. Freeze the same phrase we checkpoint on the media clock.
+  if (playing && load?.started && !audio.error && cueBlock) showCue(cueAt(audio.currentTime), false);
   checkpoint();
   playing = false;
   token++;

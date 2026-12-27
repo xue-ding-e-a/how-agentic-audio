@@ -5,7 +5,8 @@ const {readFileSync} = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const {book} = require('./test-book.cjs');
-const {splitCues} = require('./reading-cues.js');
+const {splitCues,splitRecording} = require('./reading-cues.js');
+const source = require('./recording-cues.json');
 const {align} = require('./align-recordings.cjs');
 const root = path.resolve(__dirname,'..');
 const html = readFileSync(path.join(root,'index.html'),'utf8');
@@ -18,6 +19,7 @@ test('多读、漏读、同音字及重复短句不会把后续起点拖偏', ()
   const tokens = [[100,'保'],[300,'存'],[590,'形'],[940,'成'],[1780,'检'],[2000,'查'],
     [2700,'检'],[2940,'查'],[3010,'啊'],[4010,'继'],[4310,'续'],[5560,'行']];
   assert.deepEqual(align(cues,{tokens,levels,ms:6100}).starts, [0,1770,2670,3970]);
+  assert.deepEqual(align(cues,{tokens,levels,ms:6100},{[cues[2].offset]:2730}).starts, [0,1770,2700,3970]);
 });
 
 test('全书每个高亮点：切换前后、倒退及跳转使用同一边界', () => {
@@ -26,7 +28,10 @@ test('全书每个高亮点：切换前后、倒退及跳转使用同一边界',
     '\nglobalThis.setBlock = block => { cueBlock = block; };',env);
   let total=0, recordings=0;
   for (const {parts} of book) for (const {s,key} of parts) {
-    const cues = s.split('\n').flatMap(splitCues), {starts} = sheet['0:'+key];
+    const cues = splitRecording(s), {starts} = sheet['0:'+key];
+    const row = source[`audio/${key}.mp3`] || source[`0-0-${recordings}.mp3`];
+    assert.deepEqual(cues.map(q=>q.offset),row.offsets,key);
+    assert.deepEqual(starts,row.starts,key);
     assert.equal(cues.length, starts.length,key);
     env.setBlock({cues,starts});
     for (let i=cues.length-1; i>=0; i--) {
@@ -45,6 +50,9 @@ test('全书每个高亮点：切换前后、倒退及跳转使用同一边界',
 // Onsets independently checked against the source waveforms and the spoken
 // words. The old proportional/pause-only estimates missed these by seconds.
 const cases = [
+  ['c3e4bc430f654f7092a1','一次任务经历应当留下什么经验？',43.80],
+  ['c3e4bc430f654f7092a1','经验怎样转化为可持续执行的指令与技能？',46.79],
+  ['c3e4bc430f654f7092a1','哪些规则明确的步骤可以进一步写入运行程序？',50.79],
   ['201bf6712765e0b88ce7','模型随后发出的实际工具调用',26.98],
   ['243a2b81206b60dbc37f','工具返回帮助模型继续推进',32.15],
   ['1d24e5f9350d23328753','可以看到，',52.49],
@@ -77,7 +85,7 @@ test('真机尺寸：连续提前、滞后、数字表后的双击定位、变�
   for (const [key,prefix,at] of cases) {
     const c=book.findIndex(b=>b.parts.some(p=>p.key===key));
     const p=book[c].parts.findIndex(p=>p.key===key), {s}=book[c].parts[p];
-    const offset=s.indexOf(prefix), i=s.split('\n').flatMap(splitCues).findIndex(c=>c.text.startsWith(prefix));
+    const offset=s.indexOf(prefix), i=splitRecording(s).findIndex(c=>c.offset===offset);
     assert.ok(offset>=0 && i>0);
     const start=sheet['0:'+key].starts[i]/1000;
     assert.ok(Math.abs(start-at)<.1,`${prefix}: ${start}`);
