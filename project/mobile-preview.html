@@ -1227,7 +1227,7 @@ el('closeInfo').onclick=()=>about.close();
 const toolbar = el('toolbar'), paragraphs = el('paragraphs'), dock = el('dock');
 const prefs = el('preferences'), lessMotion = el('lessMotion'), systemMotion = matchMedia('(prefers-reduced-motion:reduce)');
 const scrubber = el('scrubber'), fill = el('railFill'), thumb = el('railThumb');
-let feedbackTimer, scrub = null, timelineAnimations = [], animationStart = 0;
+let feedbackTimer, scrub = null, scrubPointer = null, timelineAnimations = [], animationStart = 0;
 const motionOff = () => lessMotion.checked || systemMotion.matches;
 const formatTime = t => Math.floor(t/60) + ':' + String(Math.floor(t%60)).padStart(2,'0');
 
@@ -1509,7 +1509,11 @@ function updateTimeline() {
 for (const type of ['loadedmetadata','durationchange','playing','pause','ended','ratechange','seeked']) audio.addEventListener(type,updateTimeline);
 for (const type of ['waiting','seeking']) audio.addEventListener(type,stopTimeline);
 audio.addEventListener('timeupdate',syncClock);
-document.addEventListener('visibilitychange', () => document.hidden ? stopTimeline() : updateTimeline());
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return updateTimeline();
+  cancelScrub();
+  stopTimeline();
+});
 function seekToCue(index) {
   // Round up to the next millisecond so a truncated media clock doesn't
   // immediately light up the preceding sentence at this exact boundary.
@@ -1549,16 +1553,30 @@ function previewPosition() {
 }
 function finishScrub(commit) {
   const state = scrub;
+  scrubPointer = null;
+  if (!state) return;
   scrub = null;
   el('preview').hidden = true;
-  if (!commit || !state || state.chapter!==c || state.part!==p || state.job!==load) return updateTimeline();
+  if (!commit || state.chapter!==c || state.part!==p || state.job!==load) return updateTimeline();
   if (state.timed) seekSeconds(+scrubber.value);
   else if (+scrubber.value !== p) go(c,+scrubber.value);
   else updateTimeline();
 }
+function cancelScrub() { finishScrub(false); }
+// A range dragged back to its original value emits input but no change.
+// Match the initiating pointer even outside the rail; change still handles keys.
+scrubber.onpointerdown = e => { if (e.isPrimary) scrubPointer = e.pointerId; };
+window.addEventListener('pointerup', e => {
+  if (e.pointerId === scrubPointer) finishScrub(true);
+}, true);
 scrubber.oninput = previewPosition;
 scrubber.onchange = () => finishScrub(true);
-scrubber.onpointercancel = scrubber.onblur = () => {if(scrub)finishScrub(false)};
+scrubber.onpointercancel = scrubber.onlostpointercapture = e => {
+  if (e.pointerId === scrubPointer) cancelScrub();
+};
+scrubber.onblur = cancelScrub;
+window.addEventListener('blur', cancelScrub);
+window.addEventListener('pagehide', cancelScrub);
 
 // player:start
 // Each selection owns its own set of completed paragraph numbers. These are

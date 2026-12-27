@@ -50,6 +50,25 @@ async function check(browser, file) {
   await page.tap('#locate');
   await page.waitForFunction(()=>document.querySelector('#pages').scrollTop>300);
   assert(await page.isChecked('#autoFollow'));
+  const cdp=await page.context().newCDPSession(page);
+  const slider=page.locator('#scrubber'), preview=page.locator('#preview');
+  let box=await slider.boundingBox();
+  const drag=(type,f)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:f===undefined?[]:[{x:box.x+box.width*f,y:box.y+box.height/2}]});
+  // Returning to the initial value emits input events but no change on release.
+  await slider.press('Home');
+  await drag('touchStart',.02);await drag('touchMove',.65);await drag('touchMove',.02);
+  assert.equal(await slider.inputValue(),'0');
+  assert(await preview.isVisible());
+  await drag('touchEnd');
+  assert(await preview.isHidden(),'release at the initial value must dismiss the preview');
+  await drag('touchStart',.02);await drag('touchMove',.65);
+  assert(await preview.isVisible());
+  await drag('touchCancel');
+  assert(await preview.isHidden());
+  assert.equal(await slider.inputValue(),'0');
+  await slider.press('ArrowRight');
+  assert.equal(await page.innerText('#elapsed'),'第 2 段');
+  assert.equal(await active.getAttribute('data-part'),'1');
   await page.tap('#openCatalog');
   await page.locator('#catalogDrawer nav button').first().tap();
   await page.locator('#catalogDrawer').waitFor({state:'hidden'});
@@ -58,11 +77,9 @@ async function check(browser, file) {
   await page.tap('#play');
   await page.tap('#forward');
   assert(await page.evaluate(()=>recording.paused&&recording.currentTime>=10));
-  const cdp=await page.context().newCDPSession(page);
-  const box=await page.locator('#scrubber').boundingBox();
-  const drag=(type,f)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:box.x+box.width*f,y:box.y+box.height/2}]});
+  box=await slider.boundingBox();
   await drag('touchStart',.5);await drag('touchMove',.65);await drag('touchMove',.8);
-  await page.locator('#preview').waitFor();
+  await preview.waitFor();
   assert(await page.evaluate(()=>recording.currentTime<14));
   await drag('touchEnd');
   await page.waitForFunction(()=>recording.currentTime>15 && document.querySelector('#preview').hidden);
@@ -73,5 +90,5 @@ async function check(browser, file) {
 }
 (async()=>{
   const b=await chromium.launch({channel:process.env.PLAYWRIGHT_CORE ? undefined:'chrome',args:['--disable-dev-shm-usage','--mute-audio']});
-  try {for(const file of ['pages/index.html','mobile-preview.html'])await check(b,file)} finally {await b.close()}
+  try {for(const file of ['../index.html','pages/index.html','mobile-preview.html'])await check(b,file)} finally {await b.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});
