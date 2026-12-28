@@ -5,6 +5,7 @@
 .sounds{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
 #voice{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:left}
 
+#apiSettings,#aiPanel{--idle-ink:#5e6c66}
 /* The nested dialog sits directly over the right sheet. Reuse its header,
    paper, card surface, close button and safe-area sizing, without a second tint. */
 #apiSettings{
@@ -31,20 +32,28 @@
 #voiceSource:empty{display:none}
 .apiSelect{position:relative}
 .apiSelect+input{margin-top:6px}
-.apiSelect select,#fetchModels,#previewAPI{
+.apiSelect select,.libraryPanel .apiSelect select,#fetchModels,#fetchChatModels,#previewAPI{
   border:0;background:var(--selection);color:var(--selected-ink);font-size:14px;font-weight:550;border-radius:14px;
 }
-.apiSelect select{appearance:none;-webkit-appearance:none;cursor:pointer;text-overflow:ellipsis;padding-inline:10px 25px}
+.apiSelect select,.libraryPanel .apiSelect select{appearance:none;-webkit-appearance:none;cursor:pointer;text-overflow:ellipsis;padding-inline:10px 25px}
 .apiSelect::after{
   content:'';position:absolute;right:12px;top:calc(50% - 5px);width:6px;height:6px;
   border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);pointer-events:none;
 }
-#fetchModels{padding-inline:12px}
+#fetchModels,#fetchChatModels{padding-inline:12px}
 #apiPresets{margin:0 0 8px;font-size:13px}
 #apiPresets button{white-space:nowrap}
-#apiSettings :disabled{color:#65736d;background:#e6e9e5;border-color:transparent;opacity:1;cursor:default}
-#apiSettings :disabled::placeholder{color:#65736d}
-#apiPresets:has(:disabled){background:#e6e9e5}
+/* Tint the surface, not the text. Paint the preset group only once. */
+:is(#apiSettings,#aiPanel) :is(button,input,select,textarea):disabled,#apiPresets:has(:disabled){
+  background:rgb(230 233 229 / var(--idle-alpha,55%));color:var(--idle-ink);
+  border-color:transparent;box-shadow:inset 0 0 0 1px rgb(101 115 109 / 10%);
+  -webkit-text-fill-color:currentColor;opacity:1;cursor:default;
+}
+#apiPresets button:disabled{background:transparent;box-shadow:none}
+:is(#apiSettings,#aiPanel) :is(input,textarea):disabled{--idle-alpha:38%}
+#applyAPI:disabled,#saveChat:disabled{--idle-alpha:85%}
+:is(#apiSettings,#aiPanel) :disabled::placeholder{color:inherit;opacity:1}
+:is(#apiSettings,#aiPanel) .apiSelect:has(select:disabled)::after{border-color:var(--idle-ink);opacity:.55}
 #forgetAPI{font-size:14px;color:#983f32;width:100%}
 .apiFooter{flex:none;padding:10px var(--edge) calc(14px + var(--safe));border-top:1px solid var(--hairline);background:var(--paper)}
 .apiFooter .row{gap:9px}

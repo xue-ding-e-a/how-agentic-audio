@@ -1,0 +1,173 @@
+/* Equal pairs of controls keep the book title centered. */
+#toolbar{grid-template-columns:44px 44px minmax(0,1fr) 44px 44px;padding-inline:5px}
+#manageAudio .chevron{margin-left:auto}
+#brand i,.sheet h2 small,#chapters .track{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#chapters .track{white-space:normal;overflow-wrap:anywhere}
+#brand svg{flex:none}
+#brand{padding-inline:4px}
+@media(max-width:418px){#brand svg{display:none}#brand{font-size:16px}}
+@media(max-width:340px){#toolbar{padding-inline:0}#brand{font-size:14px}}
+html[data-edition] h1{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+html[data-edition] #art .bookTitle{top:calc(var(--sky) + max(58px,var(--hero)*.26));width:82%}
+html[data-edition] #brand i{font-style:normal}
+html[data-edition] .sheet h2 small{max-width:109px}
+html[data-edition] #bookInfo :is(#original,#original~a,p:has(+ #original)){display:none}
+html[data-edition] .drawerBody footer{overflow-wrap:anywhere}
+@media(max-height:500px){html[data-edition] h1.long{-webkit-line-clamp:2}}
+#renderOptions{border-top:1px solid var(--hairline);margin-top:8px;padding-top:12px}
+#renderOptions b{font-size:15px}
+#renderChapter,#downloadChapter{background:#dce9db;flex:1}
+#clearChapter{color:#97573d;font-size:13px}
+.libraryPanel{width:min(94vw,502px);max-width:none;padding:0;overflow:hidden;max-height:min(92dvh,800px);--gutter:clamp(16px,5vw,26px)}
+.libraryPanel[open]{display:flex;flex-direction:column}
+.libraryPanel header{flex:none;padding:10px 12px 10px var(--gutter);border-bottom:1px solid var(--hairline)}
+.libraryPanel .libBody{overflow-y:auto;overscroll-behavior:contain;padding:16px var(--gutter) calc(18px + var(--safe));scrollbar-width:thin}
+.libraryPanel fieldset{min-width:0;margin:0;padding:0;border:0}
+.libraryPanel :is(p,small){font:13px/1.7 system-ui;color:#526960;overflow-wrap:anywhere}
+.libraryPanel p{margin:9px 0 14px}
+.libraryPanel p:empty{display:none}
+.libraryPanel :is([data-error],#draftWarning){color:#983f32}
+.libraryPanel button{padding-inline:10px;font:600 14px/1.5 system-ui}
+.libraryPanel [data-dismiss]{font:24px system-ui}
+.libraryPanel button:disabled,.libraryPanel fieldset:disabled{opacity:.56;cursor:default}
+.libraryPanel .primary,.libraryPanel .primary:hover{color:#fffef5;background:#175a4c;padding-inline:20px;border-radius:22px;box-shadow:0 3px 8px #1f574520}
+.libraryPanel .primary:active{background:#104738}
+.libraryPanel :is(.importAI,#identifyBook,#configureSpeech){background:#e1eadf;color:#175a4c;border-radius:22px;min-height:38px}
+.libraryPanel :is(#identifyBook,#configureSpeech){padding-inline:14px}
+.libraryPanel .full{width:100%;margin:4px 0 8px}
+.libraryPanel label{display:block;font-size:14px;font-weight:600;margin:13px 0 6px}
+.libraryPanel :is(input:not([type=checkbox]),textarea,select){min-width:0;width:100%;display:block;background:#fffef7;border:1px solid var(--hairline);border-radius:14px;font:16px/1.55 system-ui;color:var(--ink);padding:10px 12px;cursor:text}
+.libraryPanel textarea{resize:vertical;min-height:96px}
+.libraryPanel select{cursor:pointer;text-overflow:ellipsis}
+/* Keep the tabs and primary action in place; only the source content scrolls. */
+#importer .libBody:has(#bookDraft[hidden]){height:calc(394px + var(--safe));display:flex;flex-direction:column}
+@media (prefers-reduced-motion:no-preference){
+  @supports (interpolate-size:allow-keywords){
+    html:not(.quiet) #bookDraft details::details-content{
+      height:0;overflow:clip;interpolate-size:allow-keywords;
+      transition:height 200ms var(--glide),content-visibility 200ms allow-discrete;
+    }
+    html:not(.quiet) #bookDraft details[open]::details-content{height:auto}
+  }
+}
+#importSources{display:flex;flex-direction:column;flex:1 0 210px}
+#importSources [data-source]{display:flex;flex-direction:column;flex:1 0 90px;overflow-y:auto;scrollbar-width:thin}
+#importSources [data-source]>label:first-child{margin-top:0}
+#importSources .bookPicker{
+  position:relative;flex:1 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:6px;margin:0 0 12px;padding:12px 10px;border:1.5px dashed #83a596;border-radius:15px;
+  background:#eef3e9;color:var(--green);font-size:16px;text-align:center;
+}
+/* Keep the native picker focusable and make the whole rectangle its touch target. */
+#bookFile{position:absolute;inset:0;height:100%;opacity:0;cursor:pointer}
+#bookFile::file-selector-button{cursor:pointer}
+.bookPicker:has(:focus-visible){outline:2px solid #297e64;outline-offset:-2px}
+#importSources .bookPicker:active{background:#deebdc;border-color:var(--green)}
+.bookPicker .icon{width:38px;height:38px;stroke-width:1.5;fill:#dcebdd}
+#pickedFile:empty,.bookPicker:has(#pickedFile:not(:empty)) .icon{display:none}
+#pickedFile{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--ink)}
+#pickedFile:not(:empty)+#filePrompt{font-size:14px}
+#fileLimits{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;max-width:100%;margin-top:7px;text-align:left}
+#fileLimits b{text-align:right;white-space:nowrap;font-weight:600}
+@media(max-width:345px){#fileLimits{font-size:12px;column-gap:8px}}
+#bookURL{flex:1;min-height:0;resize:none;margin-bottom:14px}
+/* One settings pill, two touch targets. Keep the close button outside the group. */
+#importer header{gap:clamp(8px,3.5vw,16px)}
+.importAI{display:flex;align-items:center;flex:none;transition:background-color 150ms}
+#importer [data-ai]{min-height:38px;padding:0 14px 0 0;border-radius:0 22px 22px 0;white-space:nowrap}
+#importHelp>summary{display:grid;place-items:center;list-style:none;width:38px;height:38px;padding:0;border-radius:22px 0 0 22px;color:#427569}
+#importHelp>summary::-webkit-details-marker{display:none}
+#importHelp .icon{width:18px;height:18px;stroke-width:2}
+#importHelp summary:focus-visible,.importGuide:focus-visible{outline:2px solid #297e64;outline-offset:-2px}
+.importAI:has(#importHelp[open]),.importAI:active{background:#d6e6d6}
+#importHelp[open] .icon{color:#fffef7;background:#175a4c;border-radius:50%}
+#importHelp[open] .icon circle:first-child{stroke:none}
+#importHelp[open]::before{content:'';position:absolute;inset:65px 0 0;z-index:2;background:#0d352c20}
+#importHelp[open]>summary::after{content:'';position:absolute;top:54px;width:14px;height:14px;background:#fffef7;transform:rotate(45deg);z-index:4}
+.importGuide{
+  position:absolute;top:61px;right:12px;z-index:3;width:min(368px,100% - 24px);max-height:calc(100% - 74px - var(--safe));
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:13px 14px;border-radius:16px;
+  background:#fffef7;box-shadow:0 6px 26px #103e3336,0 0 0 1px var(--hairline);
+}
+.importGuide h3{font-size:15px;color:var(--ink);margin:0 0 8px;line-height:1.45}
+.importGuide h4{font-size:14px;color:var(--green);margin:0;line-height:1.55}
+.importGuide strong{display:inline-block;margin-right:7px;padding:1px 7px;border-radius:6px;background:#e1eadf;font-size:13px}
+.importGuide section{padding-bottom:7px;margin-bottom:6px;border-bottom:1px solid var(--hairline)}
+.importGuide section>div+div{margin-top:8px;border-top:1px solid var(--hairline);padding-top:8px}
+.importGuide p{margin:4px 0 0;line-height:1.55}
+.importGuide h4+p{color:var(--ink)}
+.importGuide small{display:block;font-size:12px;line-height:1.55}
+#fileTools summary{padding:6px 0 0;font-size:13px;font-weight:600}
+#fileTools dl{margin:6px 0 0;background:#f1f4eb;padding:8px 10px;border-radius:8px;font:13px/1.6 system-ui;color:var(--ink)}
+#fileTools dt{font-weight:600;color:var(--green)}
+#fileTools dd{margin:0}
+#fileTools dd+dt{margin-top:6px}
+.imageSources{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.imageSources button{min-height:66px;background:#e6ede3;gap:8px}
+.imageSources .icon{width:21px;height:21px}
+#imageHint #scanImages{min-height:32px;padding:0;font:inherit;color:var(--green);text-decoration:underline}
+#importSources p:has(+ #imagePages:not(:empty)){display:none}
+#imagePages:not(:empty){min-height:61px;margin-top:10px;overflow-y:auto;scrollbar-width:thin}
+#imagePages,#library .libBody,#studio .libBody{overflow-anchor:none}
+#library{margin-block-start:var(--shelf-top,auto)}
+:is(#imagePages,#bookList,#recordingList)>div[inert]{overflow:hidden;pointer-events:none}
+#imagePages>div:focus-within{background:#175a4c08}
+#imagePages>div{display:grid;grid-template-columns:38px minmax(0,1fr) repeat(3,40px);align-items:center;gap:3px;padding:6px 0;border-top:1px solid var(--hairline)}
+#imagePages img{width:36px;height:48px;object-fit:contain;background:#fff;border-radius:4px}
+#imagePages span{font-size:13px;margin-inline:4px;line-height:1.55}
+#imagePages small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+#imagePages button{min-width:0;font:20px system-ui;padding:0}
+#imagePages button:disabled{opacity:.22}
+#imagePages button:last-child{color:#97573d}
+#scanPdf{font-size:13px}
+.libraryPanel .sizes{margin-top:0}
+.libraryPanel :is(summary,li){font-size:14px;overflow-wrap:anywhere}
+.libraryPanel summary{cursor:pointer;color:var(--green);padding-block:8px}
+.libraryPanel ol{padding-left:24px;line-height:1.9;max-height:160px;overflow:auto}
+.libraryPanel [data-cancel]{display:block;background:#f6e7dd;color:#8d4933;margin:auto}
+.libraryPanel .libBody:has([data-cancel]:not([hidden])) [role=status]{position:sticky;bottom:46px;background:var(--paper);padding:8px 0 6px;text-align:center}
+.libraryPanel [data-cancel]:not([hidden]){position:sticky;bottom:0}
+#feedback{width:max-content}
+.studioTitle{padding:15px 19px;border-radius:18px;background:linear-gradient(95deg,#f8f2d9d9,transparent),var(--cover) center 57%/cover;margin-bottom:12px}
+.studioTitle small{color:#315b50;font-size:11px;letter-spacing:.08em}
+.studioTitle strong{display:block;font-size:20px;color:#123d35;margin:5px 0;overflow-wrap:anywhere}
+#bookList>div,#recordingList>div{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--hairline);padding:6px 0}
+#bookList button:first-child,#recordingList button:first-child{min-width:0;flex:1;display:flex;flex-direction:column;align-items:start;text-align:left;overflow-wrap:anywhere;padding:8px 4px;gap:4px;font-size:16px}
+#bookList button:first-child small,#recordingList button small{font-size:12px;font-weight:400}
+#library .libBody{padding-block:8px}
+#library footer{flex:none;padding:6px var(--gutter) calc(14px + var(--safe));text-align:center}
+#library footer small{display:block;font-size:12px;line-height:1.45}
+#bookList>div:last-child{border-bottom:none}
+#bookList button:first-child{position:relative;padding:12px 14px;color:var(--ink);border-radius:14px}
+#bookList button[aria-current=true]{background:#e0ebdf;color:var(--green);padding-right:44px}
+#bookList [aria-current=true]:after{content:'';position:absolute;right:19px;top:calc(50% - 9px);width:7px;height:13px;transform:rotate(45deg);border:solid var(--green);border-width:0 2px 2px 0}
+#bookList>div{gap:0}
+#bookList button+button{
+  flex:none;width:58px;min-width:0;padding-inline:0;overflow:hidden;white-space:nowrap;
+  transition:width 265ms var(--glide),opacity 160ms,transform 235ms var(--glide),visibility 0s;
+}
+#bookList:not([data-managing]) button+button{
+  width:0;opacity:0;visibility:hidden;pointer-events:none;transform:translateX(10px);
+  transition:width 235ms var(--glide),opacity 125ms,transform 180ms,visibility 0s 235ms;
+}
+#importHelp summary,.libraryPanel .bookPicker{transition:background-color 150ms,border-color 150ms}
+.libraryPanel [role=status]:not(:empty),#draftChapters{animation:lift-in 160ms var(--glide)}
+#bookList button+button,#forgetChat{font-size:13px;color:#97573d}
+#recordingList h3{font-size:15px;margin-bottom:2px}
+/* Keep document settings centered over the import draft. Only the fields
+   scroll, so feedback and Save stay visible while entering custom IDs. */
+#aiPanel{--selection:#e0e9dd;--selected-ink:#133e32;--muted:#526d63}
+#aiPanel .libBody{padding-block:16px;scroll-padding-block:12px}
+#aiPanel section+section{border-top:1px solid var(--hairline);margin-top:16px;padding-top:16px}
+#aiPanel label{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+#aiPanel label:first-child{margin-top:0}
+#aiPanel small{font-size:12px;font-weight:400}
+#aiPanel section>small{display:block;margin-top:6px}
+#aiPanel :is(input,select){height:44px;padding-block:8px}
+#aiPanel input::placeholder{font-size:14px}
+#aiPanel select:focus-visible{outline:2px solid #297e64;outline-offset:-2px}
+#aiPanel footer{flex:none;padding:10px var(--gutter) calc(14px + var(--safe));border-top:1px solid var(--hairline)}
+#aiStatus{text-align:center;margin:0 0 8px;line-height:1.5}
+#saveChat{flex:1}
+@media(max-height:600px){#aiPanel header{padding-block:2px}#aiPanel footer{padding-block:7px calc(8px + var(--safe))}}
+@media(max-width:360px){.libraryPanel .row{gap:4px}.libraryPanel .primary{padding-inline:14px}.libraryPanel button{padding-inline:5px}.libraryPanel h2{font-size:18px}}

@@ -15,7 +15,7 @@ function mediaState(state) {
     media.playbackState = state;
     if (state === 'playing' && window.MediaMetadata) {
       media.metadata = new MediaMetadata({title:book[c].title, artist:voice.textContent,
-        album:`How-Agentic · 第 ${p + 1} 段`});
+        album:`${edition?.title || 'How-Agentic'} · 第 ${p + 1} 段`});
     }
   } catch {}
 }
@@ -69,7 +69,7 @@ model.onchange = () => {
     setModel(String(selection.model));
     return speechAPI.open();
   }
-  remember('readerModel', model.value);
+  if (!edition) remember('readerModel', model.value);
   selectSound();
 };
 voice.onchange = () => { remember('readerVoice:' + model.value, voice.value); selectSound(voice.value); };
@@ -79,7 +79,7 @@ chooseVoice();
 // paid lookahead here. Keep one shared audio element for Android media controls.
 function primeNext() {
   const index = current() + 1, s = selection;
-  if (!playing || s.model === 3 || !s.ready.has(index) || (primed?.index === index && primed.s === s)) return;
+  if (!playing || s.model >= 3 || !s.ready.has(index) || (primed?.index === index && primed.s === s)) return;
   const item = {index, s};
   primed = item;
   item.result = (async () => {
@@ -196,18 +196,19 @@ function fail(error) {
   if (error.needsSettings) relayClient?.settings(true);
 }
 async function run() {
-  if (playing || el('apiSettings')?.open) return;
+  if (playing || el('apiSettings')?.open || el('studio')?.open || el('library')?.open) return;
   if (finished) return go(0, 0, true);
   unlockVolume();
   const s = selection, index = current(), t = ++token;
   playing = true;
   const loading = recorded && s.model === 0 ? '正在加载录音' : s.ready.has(index) ? '正在读取缓存' : '本段生成中';
   ui(loading, 'busy');
-  if (s.model === 2) {
+  if (usesSystem(s,index)) {
     if (!window.speechSynthesis) return fail(Error('浏览器不支持朗读'));
     hasAudio = true;
     savePosition();
-    utter = new SpeechSynthesisUtterance(book[c].parts[p].s.slice(startOffset()));
+    const part = book[c].parts[p];
+    utter = new SpeechSynthesisUtterance(part.s.slice(startOffset()));
     utter.lang = 'zh-CN'; utter.rate = +rate.value;
     utter.onend = () => { if (t === token) step(1, true); };
     utter.onerror = () => { if (t === token) fail(Error('请检查中文语音')); };
@@ -230,7 +231,7 @@ async function run() {
     } catch (error) {
       if (job.signal.aborted || t !== token) return;
       job.transfer = null;
-      if (s.model === 3 || attempt >= 4 || !(retryable(error) || error.name === 'NotSupportedError')) return fail(error);
+      if (s.model >= 3 || attempt >= 4 || !(retryable(error) || error.name === 'NotSupportedError')) return fail(error);
       if (job.started) resumeAt = audio.currentTime;
       job.started = false;
       job.complete = false;

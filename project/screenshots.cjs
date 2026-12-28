@@ -26,7 +26,7 @@ async function capture(browser, mobile) {
   const chapter = async index => {
     await click('#openCatalog');
     await page.locator('#chapters button').nth(index).click();
-    await page.locator('#catalogDrawer').waitFor({state:'hidden'});
+    await page.locator('#catalogDrawer[data-parked][inert]').waitFor({state:'attached'});
     await click('#brand');
     await page.waitForFunction(()=>document.querySelector('#pages').scrollTop === 0);
   };

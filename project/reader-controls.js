@@ -1,29 +1,79 @@
 // This is a view of the existing player, not a second player or a second queue.
 const toolbar = el('toolbar'), paragraphs = el('paragraphs'), dock = el('dock');
-const prefs = el('preferences'), lessMotion = el('lessMotion'), systemMotion = matchMedia('(prefers-reduced-motion:reduce)');
+const prefs = el('preferences');
 const scrubber = el('scrubber'), fill = el('railFill'), thumb = el('railThumb');
 let feedbackTimer, scrub = null, scrubPointer = null, timelineAnimations = [], animationStart = 0;
-const motionOff = () => lessMotion.checked || systemMotion.matches;
 const formatTime = t => Math.floor(t/60) + ':' + String(Math.floor(t%60)).padStart(2,'0');
 
+// A native modal toggles inertness across the whole chapter. Let the browser
+// skip distant text, but keep each block's real height for seek and history.
+// Observe the first normal layout just once; no measurements on scroll.
+const proseLayout = new ResizeObserver(entries => {
+  proseLayout.disconnect();
+  for (const {target,contentRect} of entries) {
+    if (!contentRect.height) continue;
+    target.style.containIntrinsicBlockSize = `${contentRect.height}px`;
+    target.setAttribute('data-prose','');
+  }
+  paragraphs.classList.add('measured');
+});
+function prepareProse() {
+  proseLayout.disconnect();
+  paragraphs.classList.remove('measured');
+  if (paragraphs.childElementCount < 24 || !CSS.supports('content-visibility','auto') ||
+      !CSS.supports('contain-intrinsic-block-size','1px')) return;
+  for (const row of paragraphs.querySelectorAll(':scope > p')) {
+    if (row.querySelector('[data-part]') && !row.querySelector('img,video,br')) proseLayout.observe(row);
+  }
+}
+// Width and the compact-height breakpoint affect wrapping. A moving browser
+// address bar alone shouldn't force a full chapter layout on every frame.
+let wrapWidth = innerWidth;
+window.addEventListener('resize', () => {
+  if (wrapWidth === innerWidth) return;
+  wrapWidth = innerWidth;
+  prepareProse();
+});
+for (const height of [500,690]) matchMedia(`(max-height:${height}px)`).addEventListener('change',prepareProse);
+document.fonts?.addEventListener('loadingdone',prepareProse);
+
+let drawnBook, drawnChapter;
 function draw() {
   const b = book[c], title = $('h1');
-  const prefix = b.title.match(/^第\s*\d+\s*章\s+/)?.[0] || '';
+  const changing = drawnBook && !pages.closest('[inert]') && (drawnBook !== book || drawnChapter !== c);
+  const direction = drawnBook === book ? Math.sign(c-drawnChapter) : 0;
+  const captured = changing && capturePaper();
+  stopReadingScroll();
+  dock.style.setProperty('--digits',String(b.parts.length).length);
+  const prefix = edition ? '' : b.title.match(/^第\s*\d+\s*章\s+/)?.[0] || '';
   const name = b.title.slice(prefix.length);
   const chapterNumber = document.createElement('span');
   chapterNumber.textContent = prefix;
   title.replaceChildren(chapterNumber, name);
   title.classList.toggle('long', name.length > 5);
-  el('kicker').textContent = '有声读本　/　' + (prefix.trim() || (c === 0 ? '序' : '下篇导读'));
+  el('kicker').textContent = edition ? `原文阅读　/　${c+1} · ${book.length}` : '有声读本　/　' + (prefix.trim() || (c === 0 ? '序' : '下篇导读'));
   el('runningTitle').textContent = b.title;
   el('original').href = 'https://datawhalechina.github.io/how-agentic/zh/#' + b.id;
   syncCatalog();
-  // Only the build-time validated book is inserted here. Never render TTS or remote HTML.
+  // Only the built-in edition may contain markup. Imported text, including
+  // previously stored data and provider output, is rendered as text nodes.
   cancelTap();
   touchInput = false;
   el('art').style.minHeight = '';
-  paragraphs.innerHTML = b.html;
+  if (!edition) paragraphs.innerHTML = b.html;
+  else {
+    paragraphs.replaceChildren();
+    b.parts.forEach(({s},i) => {
+      const row = document.createElement('p'), button = document.createElement('button');
+      button.dataset.part = i;
+      button.dataset.offset = 0;
+      button.textContent = s;
+      row.append(button);
+      paragraphs.append(row);
+    });
+  }
   bindChapter(b.parts);
+  prepareProse();
   const artRoot = /\/project\/pages\/(index\.html)?$/.test(location.pathname) ? '../../' :
     /\/project\/(desktop-version|mobile-preview)\.html$/.test(location.pathname) ? '../' : './';
   for (const media of paragraphs.querySelectorAll('[data-art]')) {
@@ -37,12 +87,18 @@ function draw() {
     }
   }
   pages.scrollTop = 0;
-  toolbar.classList.remove('solid');
+  if (!captured) toolbar.classList.remove('solid');
+  // Translate only the viewport, not every paragraph. Its bounds and the cue
+  // rectangles move together, so history and auto-follow keep their anchors.
+  if (captured) turnPage(direction);
+  else if (changing) revealView(pages,direction);
+  drawnBook = book;
+  drawnChapter = c;
 }
 const artPreview = el('artPreview');
 el('closeArt').onclick = () => artPreview.close();
 artPreview.onclick = e => { if (e.target === artPreview) artPreview.close(); };
-artPreview.onclose = () => artPreview.querySelector('img').removeAttribute('src');
+artPreview.onclose = () => afterDismiss(artPreview,() => artPreview.querySelector('img').removeAttribute('src'));
 // Pair taps within the same printed block, then resolve the precise spoken cue.
 function paragraphTarget(node) {
   if (node.closest('a,img,video,.citation')) return null;
@@ -164,14 +220,17 @@ paragraphs.addEventListener('keydown', e => {
   if (e.target.matches('[data-part]')) playParagraph(e.target);
   else e.target.click();
 });
-pages.addEventListener('scroll', () => {
+function syncToolbar() {
   const solid = toolbar.classList.contains('solid');
   if (!solid && pages.scrollTop > 36) toolbar.classList.add('solid');
-  else if (solid && pages.scrollTop < 16) toolbar.classList.remove('solid');
-}, {passive:true});
+  // The old page may still have text behind the controls. Keep its glass
+  // until the cover is in place, including when a turn is interrupted.
+  else if (solid && pages.scrollTop < 16 && (!paper || paper.hidden)) toolbar.classList.remove('solid');
+}
+pages.addEventListener('scroll',syncToolbar,{passive:true});
 el('brand').onclick = () => {
   browseText();
-  pages.scrollTo({top:0,behavior:motionOff()?'instant':'smooth'});
+  scrollReader(0);
 };
 function reflectFollow() {
   el('autoFollow').checked = followCue;
@@ -185,6 +244,7 @@ function rejoinAudio() {
 el('locate').onclick = rejoinAudio;
 function setSize(size) {
   paragraphs.dataset.size = size;
+  prepareProse();
   for (const b of prefs.querySelectorAll('[data-size]')) b.setAttribute('aria-pressed', String(size === b.dataset.size));
 }
 setSize(readPreference('readerFontSize') || 'regular');
@@ -192,18 +252,82 @@ for (const b of prefs.querySelectorAll('[data-size]')) b.onclick = () => {
   setSize(b.dataset.size);
   remember('readerFontSize', b.dataset.size);
 };
-lessMotion.checked = readPreference('readerLessMotion') === 'on' || systemMotion.matches;
-function applyMotion(){document.documentElement.classList.toggle('quiet',motionOff())}
+const motionRate = el('motionRate'), motionPresets = el('motionPresets');
+const motionOptions = el('motionOptions'), motionReading = el('motionReading'), motionDot = el('motionDot');
+let previewStart, previewFrames;
+function previewFPS(now) {
+  if (!previewStart) previewStart = now;
+  else previewFrames++;
+  motionDot.style.transform = `translateX(${50-50*Math.cos(now*Math.PI/850)}%)`;
+  const elapsed = now-previewStart;
+  if (elapsed >= 1000) {
+    motionReading.textContent = `预览约 ${Math.round(previewFrames*1000/elapsed)} FPS`;
+    previewStart = now;
+    previewFrames = 0;
+  }
+  motionClock.next(previewFPS);
+}
+function resetPreviewFPS() {
+  motionClock.cancel(previewFPS);
+  previewStart = previewFrames = 0;
+  motionReading.textContent = '预览测量中…';
+  if (prefs.open && motionOptions.open && !document.hidden && !motionOff()) motionClock.next(previewFPS);
+}
+motionOptions.addEventListener('toggle',resetPreviewFPS);
+prefs.addEventListener('close',resetPreviewFPS);
+document.addEventListener('visibilitychange',resetPreviewFPS);
+function displayMotionRate() {
+  el('motionValue').textContent = motionFPS ? `上限 ${motionFPS} FPS` : '自动';
+  motionRate.value = motionFPS || 240;
+  motionRate.setAttribute('aria-valuetext',motionFPS ? `${motionFPS} FPS` : '自动');
+  for (const button of motionPresets.children) {
+    button.setAttribute('aria-pressed',String(+button.dataset.fps === motionFPS));
+  }
+  resetPreviewFPS();
+}
+displayMotionRate();
+for (const button of motionPresets.children) button.onclick = () => {
+  motionFPS = +button.dataset.fps;
+  displayMotionRate();
+  motionClock.update();
+  remember('readerMotionFPS',String(motionFPS));
+};
+motionRate.oninput = () => {
+  motionFPS = motionRate.valueAsNumber;
+  displayMotionRate();
+};
+motionRate.onchange = () => {
+  motionClock.update();
+  remember('readerMotionFPS',String(motionFPS));
+};
+let preferQuiet = readPreference('readerLessMotion') === 'on';
+function applyMotion(){
+  lessMotion.checked = preferQuiet || systemMotion.matches;
+  lessMotion.disabled = systemMotion.matches;
+  motionOptions.hidden = motionOff();
+  document.documentElement.classList.toggle('quiet',motionOff());
+  motionClock.update();
+  resetPreviewFPS();
+  if (motionOff()) {
+    stopReadingScroll(true);
+    clearPaper();
+    for (const animation of viewAnimations.values()) animation.cancel();
+  }
+}
 applyMotion();
+systemMotion.addEventListener('change', () => { applyMotion(); updateTimeline(); });
 lessMotion.onchange = () => {
-  remember('readerLessMotion',lessMotion.checked?'on':'off');
+  preferQuiet = lessMotion.checked;
+  remember('readerLessMotion',preferQuiet?'on':'off');
   applyMotion();
+  updateTimeline();
 };
 el('autoFollow').onchange = () => el('autoFollow').checked ? rejoinAudio() : browseText();
 el('typeSettings').onclick = () => {
   reflectFollow();
   el('quickSwipe').checked = el('shortSwipe').checked;
   prefs.showModal();
+  resetPreviewFPS();
 };
 el('quickSwipe').onchange = () => {
   const legacy = el('shortSwipe');
@@ -265,13 +389,14 @@ function syncClock() {
   if (anim) stopTimeline();
   const x = Math.min(1,t/audio.duration);
   paintTimeline(x);
-  if (motionOff() || !playing || audio.paused || audio.seeking || audio.readyState < 3 || x >= 1) return;
+  if (motionOff() || !fill.animate || !playing || audio.paused || audio.seeking || audio.readyState < 3 || x >= 1) return;
   animationStart = t;
   const timing = {duration:1000*(audio.duration-t)/audio.playbackRate,fill:'forwards'};
   timelineAnimations = [
     fill.animate([{transform:`scaleX(${x})`},{transform:'scaleX(1)'}],timing),
     thumb.animate([{transform:`translateX(${x*100}%)`},{transform:'translateX(100%)'}],timing)
   ];
+  timelineAnimations.forEach(motionClock.track);
 }
 function updateTimeline() {
   if (scrub) return;

@@ -146,7 +146,7 @@ async function check(page) {
   const base = {model:'my-tts', voice:'narrator_01', instructions:style,response_format:'mp3'};
   assert.deepEqual(calls[0].body,{...base,input:'欢迎来到远山听书。今天，我们从一个简单的问题开始：什么是智能体？'});
   await tap('applyAPI');
-  await page.locator('#playbackDrawer').waitFor({state:'hidden'});
+  await require('./tests/parked.cjs')(page.locator('#playbackDrawer'));
   assert.equal(await page.getAttribute('#model','value'), '3');
   assert.equal(await page.textContent('#voice'), '旁白一');
   assert.equal(await page.textContent('#apiCurrent'), 'my-tts · 旁白一');

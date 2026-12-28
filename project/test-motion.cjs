@@ -1,6 +1,7 @@
 // Offline touch regression on a long chapter. No service, audio or API key needed.
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const parked = require('./tests/parked.cjs');
 const {chromium} = require(process.env.PLAYWRIGHT_CORE || './tests/node_modules/playwright-core');
 
 async function check(browser, width, height, reduced) {
@@ -26,6 +27,22 @@ async function check(browser, width, height, reduced) {
   await page.goto('https://reader.test/');
   const session = await page.context().newCDPSession(page);
   const pages = page.locator('#pages'), drawer = page.locator('#catalogDrawer');
+  await parked(drawer);
+  await parked(page.locator('#playbackDrawer'));
+  await page.waitForFunction(() => {
+    const rect = document.querySelector('#chapters [aria-current]').getBoundingClientRect();
+    const list = document.querySelector('#catalogDrawer .drawerBody').getBoundingClientRect();
+    return rect.top >= list.top && rect.bottom <= list.bottom && document.querySelector('#paragraphs.measured > p[data-prose]');
+  });
+  assert.ok(await page.evaluate(() => {
+    const text = document.getElementById('paragraphs');
+    const tops = () => Array.from(text.children, row => row.getBoundingClientRect().top);
+    const before = tops();
+    text.classList.remove('measured');
+    const full = tops();
+    text.classList.add('measured');
+    return before.every((y,i) => Math.abs(y-full[i]) < .5);
+  }), 'skipping offscreen prose preserves the positions of every block');
   const dockStyle = () => page.locator('#dock').evaluate(el => {
     const style = getComputedStyle(el);
     return [style.backgroundColor,style.backdropFilter,style.opacity,style.boxShadow,style.borderRadius];
@@ -82,7 +99,7 @@ async function check(browser, width, height, reduced) {
     await touch('touchEnd',undefined,undefined,t+.008);
     await page.waitForFunction(({id,opening}) => {
       const el = document.getElementById(id);
-      return !el.inert && el.matches(':modal') === opening && !el.getAnimations().length;
+      return el.inert !== opening && el.hasAttribute('data-parked') !== opening && el.matches(':modal') === opening && !el.getAnimations().length;
     }, {id,opening});
   }
   // Scrub the actual compositor timeline, independent of the test device's FPS.
@@ -91,6 +108,7 @@ async function check(browser, width, height, reduced) {
       const sheet = document.getElementById(name.toLowerCase()+'Drawer');
       const reader = document.querySelector('.reader'), shade = document.getElementById('drawerShade');
       document.getElementById((opening ? 'open' : 'close') + name).click();
+      const presenting = !sheet.open && sheet.hasAttribute('data-presenting') && getComputedStyle(shade).pointerEvents === 'auto';
       const animations = [sheet,reader,shade].map(el=>el.getAnimations()[0]);
       const duration = animations[0].effect.getTiming().duration;
       const samples = [0,16.67,50,duration/2,duration*.68,duration*.85,duration].map(time=>{
@@ -105,22 +123,25 @@ async function check(browser, width, height, reduced) {
       const glass = [dock.backgroundColor,dock.backdropFilter];
       const header = [toolbar.backgroundColor,toolbar.backdropFilter];
       for (const a of animations) a.finish();
-      return {samples,duration,glass,header};
+      return {samples,duration,glass,header,presenting};
     }, {name,opening});
     assert.deepEqual(result.glass,restingDock.slice(0,2),'player glass during drawer animation');
     assert.deepEqual(result.header,restingToolbar,'toolbar glass during drawer animation');
-    assert.equal(result.duration, opening ? 340 : 240);
+    assert.equal(result.presenting,opening,'pointer opening must not synchronously make the chapter inert');
+    assert.equal(result.duration, opening ? 320 : 240);
     const progress = result.samples.map(([x,drift,tint,stretch,gap])=>{
       assert.ok(Math.abs(x-drift)<.002 && Math.abs(x-tint)<.002,'panel, background and shade stay in sync');
       assert.ok(gap<.1 && Math.abs(stretch)<.1,'no exposed edge or stretching');
       return opening ? x : 1-x;
     });
-    assert.ok(progress[1] > .08 && progress[1] < .2 && progress[3] > .94,'quick glide with a long tail');
+    assert.ok(progress[1] > .08 && progress[1] < .21 && progress[3] > .8 && progress[3] < .93,
+      `gradual deceleration without a stalled second half: ${progress}`);
     assert.ok(progress.at(-1) > .999 && progress.every((p,i)=>!i || p >= progress[i-1]),'background does not bounce');
     await page.waitForFunction(({name,opening})=>{
       const el=document.getElementById(name.toLowerCase()+'Drawer');
-      return el.open===opening && !el.getAnimations().length;
+      return el.open===opening && !el.getAnimations().length && !el.hasAttribute('data-presenting');
     },{name,opening});
+    if (opening) assert.equal(await page.evaluate(()=>document.activeElement.id),'close'+name);
   }
   async function pullPastEdge(name) {
     const sign = name==='Catalog' ? 1 : -1;
@@ -136,9 +157,9 @@ async function check(browser, width, height, reduced) {
   }
   // Reference motion: a 320px panel dragged 120px at 800px/s. Check the
   // actual browser animation and interrupt it at 100ms with the opposite drag.
-  async function checkFling(sign) {
+  async function checkFling(sign, inputHz) {
     const id = sign===1 ? 'catalogDrawer' : 'playbackDrawer';
-    const result = await page.evaluate(({id,sign})=>{
+    const result = await page.evaluate(({id,sign,inputHz})=>{
       const sheet = document.getElementById(id), surface = document.getElementById('pages');
       const send = (el,type,time,distance)=>{
         const event = new Event(type,{bubbles:true,cancelable:true});
@@ -152,9 +173,15 @@ async function check(browser, width, height, reduced) {
         return sign===1 ? r.right : innerWidth-r.left;
       };
       send(surface,'touchstart',0,0);
-      for(let t=10;t<=150;t+=10) send(surface,'touchmove',t,.8*t);
+      const moves = Math.round(.15*inputHz);
+      for(let i=1;i<=moves;i++) send(surface,'touchmove',150*i/moves,120*i/moves);
       send(surface,'touchend',150,120);
       const slide = sheet.getAnimations()[0];
+      const duration = slide.effect.getTiming().duration;
+      const counts = [sheet,document.querySelector('.reader'),document.getElementById('drawerShade')].map(el=>{
+        const effect = el.getAnimations()[0].effect;
+        return effect.getKeyframes().length-1;
+      });
       slide.pause();
       const samples = [0,50,100,150,200,250,300,350].map(t=>{slide.currentTime=t;return edge()});
       slide.currentTime=100;
@@ -164,13 +191,16 @@ async function check(browser, width, height, reduced) {
       const delta = samples[2]-edge();
       send(sheet,'touchmove',270,100);
       send(sheet,'touchend',270,100);
-      return {samples,delta,stillRunning};
-    },{id,sign});
+      return {samples,delta,stillRunning,counts,duration};
+    },{id,sign,inputHz});
+    const expectedCount = Math.round(result.duration*240/1000);
+    assert.ok(result.counts.every(count=>count===expectedCount),'FPS selection must not change the spring resolution');
     const expected = [105,159.5,215.9,259.7,288.9,306.3,315.5,320];
     // Same spring progress as the reference, without its 24px off-screen gutter.
     assert.ok(result.samples.every((x,i)=>Math.abs(x-(expected[i]+24)*320/344)<.5), `${id}: ${result.samples}`);
     assert.ok(result.stillRunning && Math.abs(result.delta-10)<.1,'take over only on drag, without a jump');
-    await page.locator('#'+id).waitFor({state:'hidden'});
+    await parked(page.locator('#'+id));
+    return result.duration;
   }
   // Explicit input timestamps separate the finger's speed from test-runner load.
   async function release(opening, distances, pauseMs, expected) {
@@ -183,7 +213,7 @@ async function check(browser, width, height, reduced) {
     }
     await touch('touchEnd', undefined, undefined, t + pauseMs/1000);
     if (expected) await waitOpen();
-    else await drawer.waitFor({state:'hidden'});
+    else await parked(drawer);
     const shift = await page.locator('.reader').evaluate(el => {
       const transform = getComputedStyle(el).transform;
       return transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m41;
@@ -212,7 +242,7 @@ async function check(browser, width, height, reduced) {
     }
     await touch(cancel ? 'touchCancel' : 'touchEnd', undefined, undefined, t+.010);
     if (opening !== cancel) await waitOpen();
-    else await drawer.waitFor({state:'hidden'});
+    else await parked(drawer);
     assert.equal(await drawer.evaluate(el=>el.style.transform),'');
     assert.deepEqual(await dockStyle(),restingDock,'player after catalog drag');
   }
@@ -273,10 +303,59 @@ async function check(browser, width, height, reduced) {
     for (const name of ['Catalog','Playback']) {
       await checkSlide(name,true);
       await checkSlide(name,false);
+      const id = '#'+name.toLowerCase()+'Drawer';
+      await page.evaluate(name=>{
+        document.getElementById('open'+name).click();
+        const panel = document.getElementById(name.toLowerCase()+'Drawer');
+        const slide = panel.getAnimations()[0];
+        slide.pause(); slide.currentTime = 100;
+      },name);
+      if (name === 'Catalog') await page.keyboard.press('Escape');
+      else await page.touchscreen.tap(12,120);
+      await parked(page.locator(id));
+      assert.equal(await page.getAttribute('#open'+name,'aria-expanded'),'false');
     }
     if (width >= 376) {
-      await checkFling(1);
-      await checkFling(-1);
+      for (const inputHz of [60,120,240]) {
+        await checkFling(1,inputHz);
+        await checkFling(-1,inputHz);
+      }
+      const duration = await checkFling(1,240);
+      await page.tap('#typeSettings');
+      await page.tap('#motionOptions summary');
+      await page.tap('[data-fps="165"]');
+      assert.equal(await page.textContent('#motionValue'),'上限 165 FPS');
+      await page.tap('#closePrefs');
+      await page.waitForSelector('#preferences',{state:'hidden'});
+      assert.equal(await checkFling(1,240),duration);
+      await page.tap('#typeSettings');
+      await page.locator('#motionRate').fill('187');
+      assert.equal(await page.evaluate(()=>localStorage.readerMotionFPS),'187');
+      await page.tap('[data-fps="30"]');
+      await page.waitForFunction(()=>document.getElementById('motionReading').textContent.includes('FPS'));
+      assert.ok(await page.evaluate(()=>parseInt(document.getElementById('motionReading').textContent.match(/\d+/)[0]) <= 31));
+      await page.tap('#closePrefs');
+      await page.waitForSelector('#preferences',{state:'hidden'});
+      // Count actual changes of the drawer position, not keyframe descriptions.
+      const updates = await page.evaluate(async()=>{
+        const panel = document.querySelector('#playbackDrawer');
+        document.getElementById('openPlayback').click();
+        const positions = new Set();
+        for (let i=0;!panel.open && i<120;i++) {
+          await new Promise(requestAnimationFrame);
+          positions.add(panel.getBoundingClientRect().left);
+        }
+        return {open:panel.open,count:positions.size};
+      });
+      assert.ok(updates.open && updates.count>1 && updates.count<=12,JSON.stringify(updates));
+      await page.tap('#closePlayback');
+      await parked(page.locator('#playbackDrawer'));
+      await page.tap('#typeSettings');
+      await page.tap('[data-fps="0"]');
+      await page.tap('#closePrefs');
+      await page.waitForSelector('#preferences',{state:'hidden'});
+      assert.equal(await checkFling(1,240),duration);
+      console.log('PASS: 60/120/240 Hz input, 30 FPS frame cap, 165/187 FPS preferences and native mode');
     }
   }
   await tapMargin();
@@ -343,9 +422,9 @@ async function check(browser, width, height, reduced) {
       const sheet = document.querySelector('#playbackDrawer:modal');
       return sheet && !sheet.getAnimations().length && Math.abs(sheet.getBoundingClientRect().right-innerWidth)<1;
     });
-    else await playback.waitFor({state:'hidden'});
+    else await parked(playback);
     assert.deepEqual(await dockStyle(),restingDock,'player after settings drag');
-    assert.equal(await drawer.isVisible(),false);
+    await parked(drawer);
     assert.equal(await page.getAttribute('#openPlayback','aria-expanded'),String(expected));
     const shift = await page.locator('.reader').evaluate(el=>new DOMMatrixReadOnly(getComputedStyle(el).transform==='none' ? undefined : getComputedStyle(el).transform).m41);
     const w = await playback.evaluate(el=>el.offsetWidth);
@@ -358,17 +437,17 @@ async function check(browser, width, height, reduced) {
   await rightGesture(true,[40,105,200],100,true);
   await pullPastEdge('Playback');
   await page.touchscreen.tap(12,120);
-  await playback.waitFor({state:'hidden'});
+  await parked(playback);
   // A fast opening fling must not consume the first click inside the sheet.
   await release(true,[35,70,105,140,175,210],8,true);
   await page.tap('#closeCatalog');
-  await drawer.waitFor({state:'hidden'});
+  await parked(drawer);
   await rightGesture(true,[35,70,110,140,175,210],8,true);
   await page.tap('#closePlayback');
-  await playback.waitFor({state:'hidden'});
+  await parked(playback);
   await release(true,[40,110,200],100,true);            // over half, held
   await page.tap('#closeCatalog');
-  await drawer.waitFor({state:'hidden'});
+  await parked(drawer);
   await page.tap('#typeSettings');
   await page.check('#quickSwipe');
   await page.tap('#closePrefs');
@@ -376,7 +455,7 @@ async function check(browser, width, height, reduced) {
   await release(false,[9,18,22],100,false);
   await release(true,[9,18,22],100,true);
   await page.keyboard.press('Escape');
-  await drawer.waitFor({state:'hidden'});
+  await parked(drawer);
   await rightGesture(true,[9,18,22],100,true);
   await rightGesture(false,[9,18,22],100,false);
   assert.equal(await page.evaluate(()=>!!window.spoken), false);
@@ -396,7 +475,8 @@ async function check(browser, width, height, reduced) {
     await page.waitForFunction(()=>window.scrollDone);
     await bars(false);
     assert.ok(((await position())-before)*sign > 0);
-    assert.equal(await drawer.isVisible(),false);
+    await parked(drawer);
+    await parked(playback);
   }
   // Check automatic continuation against the real pan, then explicitly rejoin.
   await pages.evaluate(el=>{el.scrollTop=el.scrollHeight/2;});

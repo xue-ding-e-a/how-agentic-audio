@@ -1,18 +1,89 @@
+:root{
+  --glide:cubic-bezier(.25,.62,.22,1);
+  --depart:cubic-bezier(.4,0,.6,1);
+}
 /* Keep both scrollports independent of the surrounding controls. */
 #pages,.drawerBody{contain:layout paint;touch-action:pan-y pinch-zoom}
+.reader{will-change:transform}
+/* Only text with a measured height can be skipped. Keep the ink at the
+   edge of the highlighted line and never contain tables, figures or lists. */
+#paragraphs.measured > p[data-prose]{content-visibility:auto;overflow-clip-margin:.4em}
+.previousPage{position:absolute;inset:0;pointer-events:none;contain:strict;overflow:hidden}
+.previousPage,#pages{background:var(--paper)}
+.previousPage[data-turn]:not([hidden])+#pages,#pages+.previousPage[data-turn]{box-shadow:-6px 0 24px #0b282423}
 #toolbar,#dock,#drawerShade{touch-action:pan-y pinch-zoom}
 /* The modal owns input and focus. The separate tint can animate on the same
    timeline as the panel without restyling the controls or the chapter list. */
 body{overflow-x:clip}
 .sheet::backdrop{background:transparent}
-/* Keep intrinsic layout warm without exposing closed dialogs to focus or taps. */
-.sheet:not([open]){display:flex;flex-direction:column;visibility:hidden;pointer-events:none}
-.sheet[open],.sheet[inert]{will-change:transform}
-/* Preview the real panel above the tint without activating its buttons.
-   The tint catches a second finger while the first is still on the reader. */
-.sheet[inert]:not([open]){visibility:visible;z-index:1}
-#drawerShade{position:fixed;inset:0;pointer-events:none;background:rgba(8,32,29,.32);opacity:0}
-.sheet[open] ~ #drawerShade,.sheet[inert] ~ #drawerShade{opacity:1;will-change:opacity}
-.sheet[inert] ~ #drawerShade{pointer-events:auto}
+/* Park the real sheets just outside the viewport. Keep their contents and
+   transform layers warm; inert excludes both from focus and accessibility.
+   No duplicate controls, visibility swap, or slide-in on initial load. */
+.sidePanel{display:flex;flex-direction:column;z-index:1;will-change:transform}
+.sidePanel[inert]{pointer-events:none}
+.sidePanel[data-parked]{transform:translate3d(-100%,0,0)}
+#playbackDrawer[data-parked]{transform:translate3d(100%,0,0)}
+html.noInert .sidePanel[data-parked]{visibility:hidden}
+#drawerShade{position:fixed;inset:0;pointer-events:none;background:rgba(8,32,29,.32);opacity:0;will-change:opacity}
+.sidePanel:not([data-parked]) ~ #drawerShade{opacity:1;pointer-events:auto}
 #bookInfo .swipeOption{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;cursor:pointer}
 #shortSwipe{width:18px;height:18px}
+
+/* The browser still closes the modal, restores focus and fires close immediately.
+   Only its visual removal from the top layer is deferred. The two draggable
+   sheets have their own interactive timeline and must never transition here. */
+@media (prefers-reduced-motion:no-preference){
+  :where(dialog:not(.sheet),#apiSettings){
+    --rest:translateY(10px) scale(.98);
+    opacity:0;transform:var(--rest);pointer-events:none;
+    transition:opacity 185ms ease-in,transform 200ms var(--depart),
+      display 200ms allow-discrete,overlay 200ms allow-discrete;
+  }
+  dialog.libraryPanel{--rest:translateY(24px) scale(.98)}
+  dialog#artPreview{--rest:scale(.96)}
+  dialog#apiSettings{--rest:translateX(32px)}
+  :is(dialog.libraryPanel,#readingHistory,#apiSettings){flex-direction:column}
+  :is(dialog:not(.sheet),#apiSettings)[open]{
+    transform:none;opacity:1;pointer-events:auto;
+    transition:opacity 175ms ease-out,transform 320ms var(--glide);
+  }
+  :is(dialog:not(.sheet),#apiSettings)::backdrop{
+    opacity:0;pointer-events:none;
+    transition:opacity 200ms ease,display 200ms allow-discrete,overlay 200ms allow-discrete;
+  }
+  :is(dialog:not(.sheet),#apiSettings)[open]::backdrop{opacity:1;pointer-events:auto}
+  @starting-style{
+    :is(dialog:not(.sheet),#apiSettings)[open]{transform:var(--rest);opacity:0}
+    :is(dialog:not(.sheet),#apiSettings)[open]::backdrop{opacity:0}
+  }
+}
+html.quiet dialog::backdrop{transition:none!important}
+
+/* Keep transforms separate from the horizontal centering of the scrub preview. */
+@keyframes lift-in{from{opacity:0;translate:0 6px}}
+@keyframes menu-in{from{opacity:0;transform:scale(.97)}}
+#preview:not([hidden]),#feedback:not([hidden]){animation:lift-in 170ms var(--glide)}
+#picker:not([hidden]),#importHelp[open] .importGuide{animation:menu-in 175ms var(--glide)}
+#importHelp .importGuide{transform-origin:top right}
+.sounds button::after,#rate::after{transition:transform 190ms var(--glide)}
+dialog button:enabled:active{transform:scale(.974);transition-duration:60ms}
+dialog :is(input,select,textarea){transition:border-color 150ms,background-color 150ms}
+
+/* One moving selection surface; the labels and touch targets stay put. */
+@supports selector(:has(*)){
+  :is(#preferences .sizes,#importTabs,.levels){
+    position:relative;isolation:isolate;--segment:calc((100% - 6px) / 3);--gap:0px;
+  }
+  dialog#volumePanel .levels{--segment:calc((100% - 12px) / 4);--gap:2px}
+  :is(#preferences .sizes,#importTabs,.levels)::before{
+    content:'';position:absolute;inset:3px auto 3px 3px;width:var(--segment);z-index:-1;
+    border-radius:12px;background:#fffef7;box-shadow:0 1px 3px #12352a1c;
+    transform:translateX(calc(var(--index,0) * (100% + var(--gap))));
+    transition:transform 280ms cubic-bezier(.28,.48,.2,1),opacity 150ms;
+  }
+  :is(#preferences .sizes,#importTabs,.levels):has(>:nth-child(2)[aria-pressed=true]){--index:1}
+  :is(#preferences .sizes,#importTabs,.levels):has(>:nth-child(3)[aria-pressed=true]){--index:2}
+  .levels:has(>:nth-child(4)[aria-pressed=true]){--index:3}
+  .levels:not(:has([aria-pressed=true]))::before{opacity:0}
+  :is(#preferences .sizes,#importTabs,.levels) [aria-pressed=true]{background:transparent;box-shadow:none}
+}

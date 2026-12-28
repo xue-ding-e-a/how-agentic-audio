@@ -203,7 +203,7 @@ function markCue(follow = true, offset = 0) {
   }
   const index = restoring && cueBlock.starts ? cueAt(resumeAt) : cueAtOffset(cueBlock.cues, offset);
   showCue(index, false);
-  if (follow) focusText(p === 0 && !index);
+  if (follow) focusText(p === 0 && !index && pages.scrollTop === 0);
 }
 function positionCue({owner, spans}, instant = false) {
   const table = owner.closest('.table-scroll');
@@ -229,8 +229,7 @@ function positionCue({owner, spans}, instant = false) {
     art.style.minHeight = `${art.getBoundingClientRect().height - target}px`;
   }
   // A quick seek back to the centered line must also cancel any pending scroll.
-  const jump = instant || motionOff() || Math.abs(delta) < 1 || Math.abs(delta) > pages.clientHeight;
-  pages.scrollTo({top:Math.max(0, target), behavior:jump ? 'instant' : 'smooth'});
+  scrollReader(Math.max(0,target),instant);
 }
 function focusText(instant = false) {
   followCue = true;
@@ -240,7 +239,11 @@ function focusText(instant = false) {
 }
 // Native vertical panning cancels the pointer. A sideways catalog swipe should
 // not disable tracking, nor should it need a second per-move listener.
-function browseText() { followCue = false; reflectFollow(); }
+function browseText() {
+  stopReadingScroll();
+  followCue = false;
+  reflectFollow();
+}
 if (typeof document !== 'undefined') {
   pages.addEventListener('pointercancel', () => {
     // The OS can cancel an already claimed drawer swipe without scrolling.

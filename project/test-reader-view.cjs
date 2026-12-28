@@ -71,7 +71,7 @@ async function check(browser, file) {
   assert.equal(await active.getAttribute('data-part'),'1');
   await page.tap('#openCatalog');
   await page.locator('#catalogDrawer nav button').first().tap();
-  await page.locator('#catalogDrawer').waitFor({state:'hidden'});
+  await require('./tests/parked.cjs')(page.locator('#catalogDrawer'));
   await page.tap('#play');
   await page.waitForFunction(()=>recording.currentTime>.12 && document.querySelector('#dock.timed'));
   await page.tap('#play');

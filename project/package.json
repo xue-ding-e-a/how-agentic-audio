@@ -2,17 +2,20 @@
   "name": "how-agentic-audio",
   "private": true,
   "engines": {
-    "node": ">=20"
+    "node": ">=20.16"
   },
   "scripts": {
-    "start": "node live.cjs",
+    "start": "node library-server.cjs",
+    "start:live": "node live.cjs",
     "start:phone": "node live.cjs --phone",
     "test:phone": "node --test test-phone.cjs test-listening.cjs",
     "test:player": "node test-player.cjs",
     "test:jump": "node test-paragraph-jump.cjs",
     "test:history": "node test-history.cjs",
+    "test:motion": "node test-motion.cjs && node test-library-motion.cjs",
     "test:cues": "node --test --test-concurrency=1 test-reading-cues.cjs test-cue-sheet.cjs",
     "test:book": "node test-book.cjs",
+    "test:library": "node --test test-library-core.cjs test-library-server.cjs && node test-library-extract.cjs && node test-library-browser.cjs",
     "test:book:browser": "node test-book-browser.cjs",
     "build:live": "node build-live.cjs",
     "build:pages": "node build-recorded.cjs",
@@ -24,8 +27,14 @@
     "test:pages": "node pages-test.cjs"
   },
   "devDependencies": {
+    "@tesseract.js-data/chi_sim": "1.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
+    "cfb": "1.2.2",
+    "fflate": "0.8.2",
     "image-size": "2.0.2",
     "jsdom": "26.1.0",
-    "markdown-it": "14.4.0"
+    "markdown-it": "14.4.0",
+    "pdfjs-dist": "5.4.624",
+    "tesseract.js-core": "7.0.0"
   }
 }

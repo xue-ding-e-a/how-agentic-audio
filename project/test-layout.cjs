@@ -1,6 +1,7 @@
 // Run with `node test-layout.cjs` from project/ after `npm ci --prefix tests`.
 const assert = require('node:assert/strict');
 const pick = require('./tests/pick.cjs');
+const parked = require('./tests/parked.cjs');
 const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || './tests/node_modules/playwright-core');
 const origin = 'https://xue-ding-e-a.github.io/how-agentic-audio/';
@@ -33,9 +34,9 @@ async function checkSwipes(page) {
     await send(cancel ? 'touchCancel' : 'touchEnd', 1);
   }
   await swipe(pages, .2, .5, .38, 0, {checkDrag:true, cancel:true});
-  await drawer.waitFor({state:'hidden'});
+  await parked(drawer);
   await swipe(pages, .2, .5, .5, .02, {checkDrag:true});
-  await drawer.locator('nav .on').waitFor();
+  await page.waitForSelector('#catalogDrawer:modal nav .on');
   await drawer.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
   const bounds = await drawer.boundingBox();
   assert.equal(bounds.x,0);
@@ -44,7 +45,7 @@ async function checkSwipes(page) {
   await swipe(drawer, .6, .05, -.5, 0, {checkDrag:true, cancel:true});
   await page.waitForFunction(()=>document.querySelector('#catalogDrawer[open]')?.getBoundingClientRect().left === 0);
   await swipe(drawer, .6, .05, -.5, 0, {checkDrag:true});
-  await drawer.waitFor({state:'hidden'});
+  await parked(drawer);
   assert.equal(await page.inputValue('#scrubber'),'0');
   assert.equal(await page.innerText('h1'),'前言');
   assert.match(await page.innerText('#play'), /播放/);
@@ -62,11 +63,11 @@ async function checkSwipes(page) {
   const scrolled = await scrollText(true);
   assert.ok(scrolled > 0);
   assert.ok(await scrollText(false) < scrolled);
-  assert.equal(await drawer.isVisible(), false);
+  await parked(drawer);
   await page.tap('#openCatalog');
-  await drawer.locator('nav .on').waitFor();
+  await page.waitForSelector('#catalogDrawer:modal nav .on');
   await page.touchscreen.tap(page.viewportSize().width-10, 100);
-  await drawer.waitFor({state:'hidden'});
+  await parked(drawer);
   const playback = page.locator('#playbackDrawer');
   const seek = page.locator('#scrubber');
   await swipe(seek, .03, .5, .72, 0);
@@ -74,7 +75,7 @@ async function checkSwipes(page) {
   assert.ok(position>0);
   await swipe(seek, .75, .5, -.65, 0);
   assert.ok(Number(await seek.inputValue()) < position);
-  assert.equal(await playback.isVisible(),false);
+  await parked(playback);
   await seek.press('Home');
   await page.tap('#openPlayback');
   await playback.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
@@ -82,18 +83,18 @@ async function checkSwipes(page) {
   const volume = page.locator('#volume');
   await swipe(volume, .25, .5, .5, 0);
   assert.ok(Number(await volume.inputValue())<100);
-  assert.equal(await playback.isVisible(),true);
+  assert.equal(await playback.evaluate(el=>el.matches(':modal')),true);
   await page.tap('[data-level="100"]');
   await page.tap('#closeVolume');
   await page.keyboard.press('Escape');
-  await playback.waitFor({state:'hidden'});
+  await parked(playback);
   assert.equal(await page.getAttribute('#openPlayback','aria-expanded'),'false');
   await page.emulateMedia({reducedMotion:'reduce'});
   await swipe(pages, .2, .5, .5, 0);
-  await drawer.waitFor();
+  await page.waitForSelector('#catalogDrawer:modal');
   assert.equal(await drawer.evaluate(el=>el.getAnimations().length),0);
   await swipe(drawer, .6, .05, -.5, 0);
-  await drawer.waitFor({state:'hidden'});
+  await parked(drawer);
   await page.emulateMedia({reducedMotion:'no-preference'});
   await session.detach();
 }
@@ -121,6 +122,8 @@ async function check(browser, width, height) {
   await page.waitForSelector('#pages .on');
   const click = selector => mobile ? page.tap(selector) : page.click(selector);
   const layout = async () => {
+    await parked(page.locator('#catalogDrawer'));
+    await parked(page.locator('#playbackDrawer'));
     const issues = await page.evaluate(() => {
       const bad = [];
       const rect = id => document.getElementById(id).getBoundingClientRect();
@@ -132,14 +135,14 @@ async function check(browser, width, height) {
       if (dock.bottom > innerHeight || dock.left < 0 || dock.right > innerWidth || rect('scrubber').width < 45) bad.push('floating player');
       if (!getComputedStyle(document.querySelector('#art')).backgroundImage.includes('data:image/webp')) bad.push('missing cover');
       let edge = dock.left;
-      for (const id of ['locate','backward','play','forward','speed']) {
+      for (const id of ['speed','backward','play','forward','locate']) {
         const r = rect(id);
         if (r.left < edge-1 || r.right > dock.right || r.width < 44 || r.height < 44 || r.bottom > dock.bottom) bad.push('control '+id);
         edge = r.right;
       }
       for (const id of ['autoCache','cacheInfo','status','rate','model','voice','openVolume','more']) {
         const control = document.querySelector('#playbackDrawer #'+id);
-        if (!control || control.checkVisibility({visibilityProperty:true})) bad.push('not tucked away: '+id);
+        if (!control?.closest('[data-parked][inert]') || control.getBoundingClientRect().right > 0 && control.getBoundingClientRect().left < innerWidth) bad.push('not tucked away: '+id);
       }
       if (document.querySelector('#playbackDrawer :is(#bar,#seek,#prev,#next,#follow,#playbackChapter,.listeningHeading)')) bad.push('duplicate playback navigation');
       if (document.querySelectorAll('#chapters .track small').length !== 12 || document.querySelector('#catalogDrawer .settingCard')) bad.push('catalog content');
@@ -194,7 +197,7 @@ async function check(browser, width, height) {
   assert.equal(await page.innerText('#volumeValue'), '75%');
   await click('#closeVolume');
   await click('#closePlayback');
-  await drawer.waitFor({state:'hidden'});
+  await parked(drawer);
   assert.equal(await page.getAttribute('#play','data-state'),'playing');
   await click('#play');
   assert.match(await page.innerText('#play'), /播放/);
@@ -221,7 +224,7 @@ async function check(browser, width, height) {
     for (const id of [1,5,10,11]) {
       await click('#openCatalog');
       await chapters.nth(id).tap();
-      await page.locator('#catalogDrawer').waitFor({state:'hidden'});
+      await parked(catalog);
       assert.equal(await chapters.nth(id).getAttribute('aria-current'),'true');
       assert.equal(await page.innerText('h1'),await chapters.nth(id).getAttribute('aria-label'));
       await layout();
@@ -250,7 +253,7 @@ async function check(browser, width, height) {
     assert.ok(await chapters.nth(11).evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
     if (width===390) {
       await page.setViewportSize({width:1280,height:800});
-      assert.equal(await catalog.isVisible(),true);
+      assert.equal(await catalog.evaluate(el=>el.matches(':modal')),true);
       await page.setViewportSize({width,height});
       assert.equal(await chapters.nth(11).getAttribute('aria-current'),'true');
     }
@@ -258,7 +261,7 @@ async function check(browser, width, height) {
   } else {
     await click('#openCatalog');
     await catalog.locator('nav button').nth(1).click();
-    await catalog.waitFor({state:'hidden'});
+    await parked(catalog);
     assert.match(await page.innerText('h1'),/第 1 章/);
   }
   assert.deepEqual(errors, []);

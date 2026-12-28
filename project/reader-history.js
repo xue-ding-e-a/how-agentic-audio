@@ -1,6 +1,6 @@
 // Keep the old four fields readable by previous editions. The fifth field is
 // the whole, bounded history (one entry per chapter), written atomically.
-const historyKey = 'howAiAudio';
+let historyKey = 'howAiAudio';
 let recent = [], readSpot, hasAudio = false, storageFailed = false;
 const historyFor = i => recent.find(entry => entry.id === book[i].id);
 const chapterOf = entry => book.findIndex(ch => ch.id === entry.id);
@@ -106,6 +106,8 @@ pages.addEventListener('keydown', e => {
 // Never reuse a clock from a different voice, a different paragraph or a
 // freshly synthesized custom API response. Those resume at the saved cue.
 function clockSource() {
+  const saved = storedClip(selection,current());
+  if (saved) return 'saved:'+saved.version;
   if (selection.model >= 2) return '';
   return sampleName(selection,current()) || `live:${selection.model}:${selection.voice}`;
 }

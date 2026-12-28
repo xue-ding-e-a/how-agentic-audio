@@ -14,6 +14,12 @@ for (const file of files) {
 if (process.argv.includes('--check')) {
   if (fs.readFileSync(path.join(root, 'index.html'), 'utf8') !== html) throw Error('Rebuild with npm run build:pages');
 } else {
+  require('./vendor-library.cjs')();
+  const cfb = path.dirname(require.resolve('cfb/package.json'));
+  const vendor = path.join(root,'library-vendor');
+  fs.copyFileSync(path.join(cfb,'dist/cfb.min.js'), path.join(vendor,'cfb.min.js'));
+  fs.copyFileSync(path.join(cfb,'LICENSE'), path.join(vendor,'LICENSE-cfb'));
+  fs.copyFileSync(path.join(__dirname,'library-doc.js'), path.join(vendor,'library-doc.js'));
   fs.writeFileSync(path.join(root, 'index.html'), html);
 }
 console.log(`Pages: ${book.length} chapters, ${files.length} recordings`);

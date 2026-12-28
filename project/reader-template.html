@@ -23,7 +23,7 @@ dialog button{min-height:44px;min-width:44px;color:#175a4c}
   a:hover{text-decoration:underline;text-underline-offset:3px}
   dialog button:not(.on):hover{background-color:#80c5ab30}
 }
-@media(prefers-reduced-motion:no-preference){button{transition:background-color .16s,transform .16s}}
+button{transition:background-color 150ms,color 150ms,transform 180ms var(--glide)}
 /* generation meter */
 /* end generation meter */
 
@@ -123,21 +123,26 @@ __READER_VIEW__
 </dialog>
 </main><script type="module">
 const $=s=>document.querySelector(s), el=id=>$('#'+id), pages=el('pages'),rate=el('rate'),play=el('play'),status=el('status'),audio=new Audio();
-const online=location.protocol!=='file:', book=__BOOK__;
+let online=location.protocol!=='file:', book=__BOOK__;
 let c=0,p=0,playing=false,token=0,loaded='',speech=!online,utter,finished=false;
+// A null edition always refers to the trusted, built-in recordings.
+let edition = null;
 __READER_HISTORY__
 const catalog=el('chapters'), playbackDrawer=el('playbackDrawer');
+function buildCatalog(){
+catalog.replaceChildren();
 el('catalogSummary').textContent = `全书 ${book.length} 篇　·　${book.reduce((n,ch)=>n+ch.parts.length,0)} 段`;
 book.forEach(({title,id,parts},i)=>{
   const button=document.createElement('button'), number=document.createElement('span');
   number.className='num';
-  number.textContent=id.startsWith('chapter')?id.slice(7):id==='preface'?'序':'导';
+  number.textContent=edition?String(i+1).padStart(2,'0'):id.startsWith('chapter')?id.slice(7):id==='preface'?'序':'导';
   number.setAttribute('aria-hidden','true');
   button.setAttribute('aria-label',title);
   const track=document.createElement('span'), detail=document.createElement('small');
   track.className='track';
-  track.append(title.replace(/^第 \d+ 章 /,''),detail);
-  detail.textContent=`${id==='part02'?'下篇导读':id==='preface'?'序言':i<5?'上篇':'下篇'}　·　${parts.length} 段`;
+  track.append(edition ? title : title.replace(/^第 \d+ 章 /,''),detail);
+  const section = edition ? '原文' : id==='part02'?'下篇导读':id==='preface'?'序言':i<5?'上篇':'下篇';
+  detail.textContent=`${section}　·　${parts.length} 段`;
   button.append(number,track);
   button.onclick=()=>{
     closeDrawer();
@@ -148,12 +153,15 @@ book.forEach(({title,id,parts},i)=>{
   };
   catalog.append(button);
 });
+}
+buildCatalog();
 function syncCatalog(){
   const previous=catalog.querySelector('.on'), active=catalog.children[c];
   previous?.classList.remove('on');
   previous?.removeAttribute('aria-current');
   active.classList.add('on');
   active.setAttribute('aria-current','true');
+  prepareCatalog();
 }
 // motion:start
 // motion:end
@@ -177,7 +185,7 @@ try{
 }catch{}
 
 function paintVolume(){
-  const systemVoice=model.value==='2';
+  const systemVoice=usesSystem(selection,current());
   const label=volume.value+'%';
   volumeButton.dataset.muted=String(!systemVoice && volume.value==='0');
   volumeButton.setAttribute('aria-label',systemVoice?'系统朗读音量':'播放音量 '+label);
@@ -218,7 +226,7 @@ function applyVolume(){
 // Link the shared MP3 element once, only after a user requests amplification.
 // At or below unity the native volume control is enough.
 function unlockVolume(){
-  if(model.value==='2')return;
+  if(usesSystem(selection,current()))return;
   if(!engine && canBoost && Number(volume.value)>unityLevel){
     let context;
     try{
@@ -266,7 +274,7 @@ rate.onchange = () => {
   audio.playbackRate = +rate.value;
   el('speed').textContent = rate.value + '×';
   savePosition();
-  if (model.value === '2' && playing) go(c,p,true,followCue,startOffset());
+  if (usesSystem(selection,current()) && playing) go(c,p,true,followCue,startOffset());
   else updateTimeline();
 };
 document.onkeydown = e => {
@@ -275,4 +283,5 @@ document.onkeydown = e => {
 draw();
 restorePosition(recent[0]);
 ui();
+// library:boot
 </script></html>

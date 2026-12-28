@@ -1,21 +1,281 @@
+// Short visual transitions never own application state. Replacing a view, or
+// enabling reduced motion mid-flight, leaves the new content ready to use.
+const systemMotion = matchMedia('(prefers-reduced-motion: reduce)'), lessMotion = el('lessMotion');
+const motionOff = () => lessMotion.checked || systemMotion.matches;
+// Physics resolution stays fixed. FPS controls when a new visual state is
+// presented, never how many points describe a spring or how fast audio plays.
+const springResolution = 240;
+let motionFPS = Number(readPreference('readerMotionFPS'));
+if (!Number.isInteger(motionFPS) || motionFPS < 30 || motionFPS > 240) motionFPS = 0;
+
+// One shared clock for capped animations. Keep fractional time across refreshes
+// (e.g. 165 FPS on 240 Hz), never run catch-up frames or a setInterval loop.
+// Automatic mode leaves native animations entirely on the compositor.
+const motionClock = (() => {
+  const animations = new Map(), callbacks = new Set();
+  let frame = 0, deadline = 0;
+  function schedule() {
+    if (!frame && !document.hidden && (animations.size || callbacks.size)) frame = requestAnimationFrame(tick);
+  }
+  function tick(now) {
+    frame = 0;
+    if (motionFPS && now+.1 < deadline) return schedule();
+    if (motionFPS) {
+      const step = 1000/motionFPS;
+      if (!deadline || now-deadline > 100) deadline = now;
+      deadline += step * Math.max(1,Math.floor((now+.1-deadline)/step)+1);
+    }
+    for (const [animation,state] of animations) {
+      if (animation.playState !== 'paused') { animations.delete(animation); continue; }
+      const elapsed = Math.max(0,now-state.start);
+      if (elapsed >= state.end) {
+        animations.delete(animation);
+        animation.finish();
+      } else animation.currentTime = elapsed;
+    }
+    const pending = [...callbacks];
+    callbacks.clear();
+    for (const callback of pending) callback(now);
+    if (!animations.size && !callbacks.size) deadline = 0;
+    schedule();
+  }
+  function track(animation) {
+    if (!motionFPS || motionOff() || document.hidden || !animation || animations.has(animation) ||
+        animation.playState !== 'running' || animation.playbackRate !== 1) return animation;
+    const end = animation.effect.getComputedTiming().endTime;
+    if (!(end > 0)) return animation;
+    const start = (document.timeline.currentTime ?? performance.now()) - (animation.currentTime || 0);
+    animation.pause();
+    animations.set(animation,{start,end});
+    schedule();
+    return animation;
+  }
+  function release() {
+    for (const a of animations.keys()) if (a.playState === 'paused') a.play();
+    animations.clear();
+    deadline = 0;
+  }
+  function update() {
+    deadline = 0;
+    if (document.hidden || motionOff() || !motionFPS) release();
+    else for (const a of document.getAnimations()) track(a);
+    schedule();
+  }
+  // CSS transitions (including ::backdrop) and keyframes join the same clock.
+  function onStart(event) {
+    if (!motionFPS || motionOff()) return;
+    for (const a of event.target.getAnimations({subtree:!!event.pseudoElement})) {
+      if (a.effect.target !== event.target) continue;
+      if (event.type === 'transitionrun' ? a.transitionProperty === event.propertyName : a.animationName === event.animationName) track(a);
+    }
+  }
+  document.addEventListener('transitionrun',onStart,true);
+  document.addEventListener('animationstart',onStart,true);
+  document.addEventListener('visibilitychange',update);
+  window.addEventListener('pagehide',release);
+  return {
+    track,update,
+    next(callback) { callbacks.add(callback); schedule(); },
+    cancel(callback) { callbacks.delete(callback); }
+  };
+})();
+const viewAnimations = new Map();
+const glide = 'cubic-bezier(.25,.62,.22,1)';
+function animateView(node, frames, duration = 260, easing = glide) {
+  viewAnimations.get(node)?.cancel();
+  if (motionOff() || document.hidden || !node.animate) return;
+  const animation = motionClock.track(node.animate(frames,{duration,easing}));
+  viewAnimations.set(node,animation);
+  animation.onfinish = animation.oncancel = () => {
+    if (viewAnimations.get(node) === animation) viewAnimations.delete(node);
+  };
+  return animation;
+}
+function revealView(node, direction = 0, duration = 260) {
+  const x = direction * 24, y = direction ? 0 : 6;
+  animateView(node,[{opacity:.62,transform:`translate3d(${x}px,${y}px,0)`},{opacity:1,transform:'none'}],duration);
+}
+
+// Keep just the old viewport while the live chapter is replaced synchronously.
+// A shadow tree isolates its IDs, cue classes and controls from the player.
+// Never duplicate a chapter-sized DOM or start a second video.
+let paper, paperRoot;
+function clearPaper() {
+  if (!paper || paper.hidden) return;
+  viewAnimations.get(paper)?.cancel();
+  viewAnimations.get(pages)?.cancel();
+  paper.hidden = true;
+  paperRoot.lastElementChild.remove();
+  syncToolbar();
+}
+function capturePaper() {
+  clearPaper();
+  if (motionOff() || document.hidden || !pages.animate || !pages.attachShadow) return false;
+  const frame = pages.getBoundingClientRect(), blocks = paragraphs.children;
+  const visible = [], cover = el('art').getBoundingClientRect();
+  let low = 0, high = blocks.length;
+  while (low < high) {
+    const mid = (low+high) >> 1;
+    if (blocks[mid].getBoundingClientRect().bottom <= frame.top) low = mid+1;
+    else high = mid;
+  }
+  for (let i=low; i<blocks.length; i++) {
+    const block = blocks[i];
+    if (block.getBoundingClientRect().top >= frame.bottom) break;
+    if (block.querySelector('video') || block.childElementCount > 100) return false;
+    visible.push(block);
+  }
+  if (!paper) {
+    paper = document.createElement('div');
+    paper.className = 'previousPage';
+    paper.inert = true;
+    paper.setAttribute('aria-hidden','true');
+    paperRoot = paper.attachShadow({mode:'closed'});
+    paperRoot.append(document.querySelector('style').cloneNode(true));
+  }
+  const copy = pages.cloneNode(false);
+  copy.removeAttribute('tabindex');
+  copy.style.overflow = 'clip';
+  if (cover.bottom > frame.top) {
+    const art = el('art').cloneNode(true);
+    art.style.top = `${cover.top-frame.top}px`;
+    copy.append(art);
+  }
+  if (visible.length) {
+    const text = paragraphs.cloneNode(false);
+    text.style.cssText = `position:absolute;inset:${visible[0].getBoundingClientRect().top-frame.top}px 0 auto;padding-block:0`;
+    for (const block of visible) text.append(block.cloneNode(true));
+    text.firstElementChild.style.marginTop = '0';
+    copy.append(text);
+  }
+  paperRoot.append(copy);
+  paper.hidden = false;
+  if (pages.nextElementSibling !== paper) pages.after(paper);
+  for (let i=0;i<visible.length;i++) {
+    if (visible[i].scrollLeft) copy.lastElementChild.children[i].scrollLeft = visible[i].scrollLeft;
+  }
+  return true;
+}
+function turnPage(direction) {
+  const returning = direction < 0;
+  const duration = direction ? 355 : 310;
+  const ease = 'cubic-bezier(.24,.66,.22,1)';
+  // The nearer page travels farther. Going back reverses the layering, not
+  // just the sign of the translation. One opaque page always covers the frame.
+  if (direction > 0) pages.before(paper);
+  paper.toggleAttribute('data-turn',!!direction);
+  const incoming = direction ? `translateX(${returning ? -22 : 100}%)` : 'translateY(12px)';
+  const outgoing = direction ? `translateX(${returning ? 100 : -22}%)` : 'translateY(-8px)';
+  animateView(pages,[{transform:incoming,opacity:returning ? .76 : 1},{transform:'none',opacity:1}],duration,ease);
+  const exit = animateView(paper,[{transform:'none',opacity:1},{transform:outgoing,opacity:returning ? 1 : direction ? .76 : 0}],duration,ease);
+  const done = () => { if (viewAnimations.get(paper) === exit) clearPaper(); };
+  exit.finished.then(done,done);
+}
+pages.addEventListener('pointerdown',clearPaper,{passive:true});
+pages.addEventListener('wheel',clearPaper,{passive:true});
+window.addEventListener('resize',clearPaper);
+window.addEventListener('pagehide',clearPaper);
+
+// Only programmatic travel uses this curve. Native wheel/touch scrolling and
+// its inertia are never simulated. A new cue retargets from the current speed
+// rather than repeatedly starting a browser smooth-scroll from rest.
+let readingScroll;
+function stopReadingScroll(finish = false) {
+  if (!readingScroll) return;
+  motionClock.cancel(readingScroll.tick);
+  if (finish) pages.scrollTop = readingScroll.to;
+  readingScroll = null;
+}
+function scrollReader(top, instant = false) {
+  const from = pages.scrollTop, distance = top-from, span = Math.abs(distance);
+  const immediate = instant || motionOff() || document.hidden || viewAnimations.has(pages);
+  if (!immediate && readingScroll && Math.abs(readingScroll.to-top) < 1) return;
+  const velocity = readingScroll?.velocity || 0;
+  stopReadingScroll();
+  if (immediate || span < 1 || span > pages.clientHeight*1.35) {
+    const bridge = !immediate && span > 1 && capturePaper();
+    pages.scrollTo({top,behavior:'instant'});
+    if (bridge) turnPage(0);
+    return;
+  }
+  const duration = Math.min(425,165 + 11*Math.sqrt(span));
+  const slope = Math.max(0,Math.min(3,velocity*duration/distance));
+  const start = performance.now();
+  const run = readingScroll = {to:top,velocity,tick};
+  function tick(now) {
+    if (run !== readingScroll) return;
+    const t = Math.min(1,Math.max(0,(now-start)/duration)), rest = 1-t;
+    const progress = t*t*(3-2*t) + slope*t*rest*rest;
+    run.velocity = distance/duration * rest*(6*t + slope*(1-3*t));
+    pages.scrollTop = from + distance*progress;
+    if (t < 1) motionClock.next(tick);
+    else readingScroll = null;
+  }
+  motionClock.next(tick);
+}
+document.addEventListener('visibilitychange',() => {
+  if (document.hidden) { stopReadingScroll(true); clearPaper(); }
+});
+// Don't empty the outgoing frame during a native dialog's display transition.
+// Aborting operations and releasing credentials must stay on the close event.
+function afterDismiss(panel, clear) {
+  const leaving = panel.getAnimations?.().find(a => a.transitionProperty === 'display');
+  const done = () => { if (!panel.open) clear(); };
+  if (leaving) leaving.finished.then(done,done);
+  else done();
+}
+
 // Side motion follows DSH Go 2.3.3 HomeShell: one bounded progress value
 // drives the panel, reader and shade. Keep native dialogs and nested pickers.
-const closeDrawer = (() => {
+const {closeDrawer, prepareCatalog} = (() => {
   const reader = $('.reader'), shade = el('drawerShade'), short = el('shortSwipe');
   const left = el('catalogDrawer'), right = playbackDrawer;
+  if (!('inert' in left)) document.documentElement.classList.add('noInert');
   // A single owner throughout a drag, even when the finger reverses direction.
   // All physics below use positive movement towards the fully open position.
   let drawer = left, sign = 1;
-  // While pulling a closed panel, show the existing sheet as an inert preview.
-  // showModal() moves focus and restyles the entire chapter; don't do that on
-  // the first touchmove, or at all for a swipe that goes back to closed.
-  const mounted = () => drawer.open || drawer.inert;
+  // showModal() makes the rest of the document inert, forcing a style pass
+  // over every cue. Slide the real sheet first, then promote it in place.
+  // A tentative swipe is inert; a committed slide can already receive input.
+  const presenting = () => drawer.hasAttribute('data-presenting');
+  const mounted = () => !drawer.hasAttribute('data-parked');
   const trigger = () => drawer === left ? el('openCatalog') : el('openPlayback');
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const START = 8, MIN_THROW = 50, PARALLAX = .14;
-  let width = 0, position = 0, target = 0, animations = [], drag = null, dragFrame = 0;
+  const historyMs = 100, sampleLimit = Math.ceil(springResolution*historyMs/1000)+1;
+  let width = 0, position = 0, target = 0, animations = [], drag = null;
   short.checked = readPreference('readerShortSwipe') === 'on';
   short.onchange = () => remember('readerShortSwipe', short.checked ? 'on' : 'off');
+
+  // Prepare both panels during layout, not in the first touchmove. Reposition
+  // the closed list when the chapter, book or viewport changes, never while
+  // the reader is scrolling through an open catalog.
+  const widths = new Map();
+  const list = left.querySelector('.drawerBody'), settings = right.querySelector('.drawerBody');
+  let catalogFrame = 0;
+  function alignCatalog() {
+    if (!left.hasAttribute('data-parked')) return;
+    const current = catalog.children[c];
+    if (!current) return;
+    const item = current.getBoundingClientRect(), viewport = list.getBoundingClientRect();
+    const top = item.top - viewport.top + list.scrollTop;
+    list.scrollTop = top + item.height > viewport.height ? top - (viewport.height - item.height) / 2 : 0;
+  }
+  function prepareCatalog() {
+    if (!catalogFrame) catalogFrame = requestAnimationFrame(() => {
+      catalogFrame = 0;
+      alignCatalog();
+    });
+  }
+  const panelResize = new ResizeObserver(entries => {
+    for (const entry of entries) {
+      const panel = entry.target;
+      if (panel === left || panel === right) {
+        widths.set(panel, entry.borderBoxSize?.[0]?.inlineSize || panel.getBoundingClientRect().width);
+      }
+    }
+    if (!catalogFrame) alignCatalog();
+  });
+  for (const element of [left,right,list,catalog]) panelResize.observe(element);
 
   // This drawer has no outer shadow: the visible edge travels 1:1 with touch.
   const slide = value => `translate3d(${sign * (value-1) * width}px,0,0)`;
@@ -27,25 +287,10 @@ const closeDrawer = (() => {
     shade.style.opacity = String(value);
   }
 
-  // Input and display clocks differ on mobile. Keep the true drag position for
-  // release, but consume only the newest sample once per frame. Leave at most
-  // 4px to bridge a missed sample; never extrapolate beyond the finger.
-  function drawDrag(now) {
-    dragFrame = 0;
-    const g = drag;
-    if (!g?.locked) return;
-    const delta = position-g.shown;
-    const dt = Math.max(1,now-g.frameTime);
-    const tail = Math.min(4/width, Math.abs(delta)*Math.exp(-dt/11));
-    g.frameTime = now;
-    g.shown = tail*width < .25 ? position : position-Math.sign(delta)*tail;
-    paint(g.shown);
-    if (g.shown !== position) dragFrame = requestAnimationFrame(drawDrag);
-  }
-  function stopDragFrame() {
-    if (dragFrame) cancelAnimationFrame(dragFrame);
-    dragFrame = 0;
-  }
+  // Coalesce input to one paint per display frame. Never ease or extrapolate
+  // while the finger owns the edge: release starts at that same position.
+  function drawDrag() { if (drag?.locked) paint(position); }
+  function stopDragFrame() { motionClock.cancel(drawDrag); }
 
   function stop() {
     for (const animation of animations) animation.cancel();
@@ -57,18 +302,29 @@ const closeDrawer = (() => {
     stop();
     position = clamp(1 + sign * matrix.m41 / width);
   }
+  function promote() {
+    if (!drawer.open) drawer.showModal();
+    drawer.removeAttribute('data-presenting');
+  }
   function finish(open) {
     stopDragFrame();
     stop();
     // A new finger may already be down while the last few frames settle.
     if (!open || drag?.locked) drag = null;
     target = position = open;
-    drawer.inert = false;
-    if (!open && drawer.open) drawer.close();
     reader.classList.remove('sliding');
     drawer.style.transform = '';
     reader.style.transform = open && !motionOff() ? drift(1) : '';
     shade.style.opacity = '';
+    if (open) promote();
+    else {
+      drawer.removeAttribute('data-presenting');
+      if (drawer.open) drawer.close();
+      drawer.setAttribute('inert','');
+      drawer.setAttribute('data-parked','');
+      if (drawer === left) prepareCatalog();
+      else settings.scrollTop = 0;
+    }
     trigger().setAttribute('aria-expanded', String(!!open));
   }
   function mount(panel, preview = false) {
@@ -76,52 +332,60 @@ const closeDrawer = (() => {
     if ($('dialog[open]')) return false;
     drawer = panel;
     sign = drawer === left ? 1 : -1;
-    if (preview) drawer.inert = true;
-    else drawer.showModal();
-    width = drawer.getBoundingClientRect().width;
-    const body = drawer.querySelector('.drawerBody');
-    const current = drawer === left && catalog.querySelector('[aria-current=true]');
-    let scroll = 0;
-    if (current) {
-      const item = current.getBoundingClientRect(), viewport = body.getBoundingClientRect();
-      const top = item.top - viewport.top + body.scrollTop;
-      if (top + item.height > viewport.height) scroll = top - (viewport.height - item.height) / 2;
+    // The fallback is only for activation before the first ResizeObserver delivery.
+    width = widths.get(panel) || panel.getBoundingClientRect().width;
+    drawer.removeAttribute('data-parked');
+    if (!preview) {
+      drawer.removeAttribute('inert');
+      drawer.setAttribute('data-presenting','');
     }
-    body.scrollTop = scroll;
     trigger().setAttribute('aria-expanded', 'true');
     return true;
   }
 
   // Flutter's withDurationAndBounce(500ms, .15): the period is not a timer.
   // Sample the damped motion once for the compositor, stopping at first arrival.
-  function releasePath(open, velocity) {
-    if (Math.abs(velocity) < MIN_THROW) {
-      return {values:[position,open], duration:open ? 340 : 240, easing:'cubic-bezier(.32,.72,0,1)'};
+  function releasePath(open, velocity, fromTouch) {
+    const distance = Math.abs(open-position);
+    if (!fromTouch && distance === 1) {
+      // Give the leading edge the same progressive deceleration as the importer.
+      return {values:[position,open],duration:open ? 320 : 240,easing:glide};
+    }
+    // Match the release velocity at the join. A stationary finger starts at
+    // rest; a fast flick near an edge brakes instead of hitting a hard stop.
+    const speed = Math.max(0,velocity * (open ? 1 : -1));
+    const rate = speed/(distance*width);
+    if (speed < MIN_THROW || rate > 7 || distance < .36) {
+      const duration = Math.min(125 + 240*Math.sqrt(distance), Math.max(80,2600/rate));
+      const slope = Math.min(3.5,rate*duration/1000);
+      return {values:[position,open],duration,easing:`cubic-bezier(.25,${slope*.25},.22,1)`};
     }
     const omega = 2*Math.PI/.5, damping = omega*(1-.15);
     const frequency = Math.sqrt(omega*omega-damping*damping);
     const gap = position-open, b = (velocity/width + damping*gap)/frequency;
-    const values = [position], hz = 120;
-    for (let i=1; i<=hz; i++) {
-      const t = i/hz;
+    const values = [position];
+    for (let i=1; i<=springResolution; i++) {
+      const t = i/springResolution;
       const delta = Math.exp(-damping*t) * (gap*Math.cos(frequency*t) + b*Math.sin(frequency*t));
       if (open ? delta >= -.001 : delta <= .001) break;
       values.push(open+delta);
     }
     values.push(open);
-    return {values, duration:(values.length-1)*1000/hz, easing:'linear'};
+    const duration = (values.length-1)*1000/springResolution;
+    return {values, duration, easing:'linear'};
   }
-  function settle(open, velocity = 0) {
+  function settle(open, velocity) {
     stopDragFrame();
     if (!mounted()) return;
+    if (animations.length && target === open) return;
     freeze();
-    if (open && drawer.inert) {
-      drawer.inert = false;
-      drawer.showModal();
+    if (open && drawer.hasAttribute('inert')) {
+      drawer.setAttribute('data-presenting','');
+      drawer.removeAttribute('inert');
     }
     target = open;
-    if (motionOff() || Math.abs(open - position) * width < .6) return finish(open);
-    const {values,duration,easing} = releasePath(open,velocity);
+    if (motionOff() || !drawer.animate || Math.abs(open - position) * width < .6) return finish(open);
+    const {values,duration,easing} = releasePath(open,velocity || 0,velocity !== undefined);
     reader.classList.add('sliding');
     const timing = {duration,easing,fill:'both'};
     animations = [
@@ -129,6 +393,7 @@ const closeDrawer = (() => {
       reader.animate({transform:values.map(drift)},timing),
       shade.animate({opacity:values},timing)
     ];
+    animations.forEach(motionClock.track);
     const panel = animations[0];
     panel.onfinish = () => { if (animations[0] === panel) finish(open); };
   }
@@ -142,7 +407,7 @@ const closeDrawer = (() => {
     // happened. Keep the final segment but don't fit across the sampling gap.
     if (last && time-last.time > 40) points.splice(0,points.length-1);
     points.push({time, x});
-    while (points.length > 20 || time - points[0].time > 100) points.shift();
+    while (points.length > sampleLimit || time - points[0].time > historyMs) points.shift();
   }
   function releaseSpeed(points, time) {
     const last = points.at(-1), age = time - last.time;
@@ -168,25 +433,25 @@ const closeDrawer = (() => {
   function cancel() {
     const g = drag;
     drag = null;
-    if (g?.locked) settle(g.origin);
+    if (g?.locked) settle(g.origin,0);
   }
   function start(e) {
     if (drag) cancel();
     if (e.touches.length !== 1) return;
-    if (e.currentTarget === reader && (drawer.inert || $('dialog[open]'))) return;
+    if (e.currentTarget === reader && (mounted() || $('dialog[open]'))) return;
     // Buttons (including closed voice/rate pickers) only need taps. Reserve
     // actual input controls and the expanded list, not entire settings rows.
     if (e.target.closest('input,select,[role=listbox],[role=combobox][aria-expanded=true]')) return;
     const localPan = !!e.target.closest('pre,.table-scroll,.equation,.display-equation,video');
     const {clientX:x, clientY:y} = e.touches[0];
-    drag = {x, y, prev:x, low:x, high:x, localPan, origin:target, points:[{time:e.timeStamp, x}]};
+    drag = {x, y, prev:x, low:x, high:x, localPan, origin:target, start:e.timeStamp, points:[{time:e.timeStamp, x}]};
   }
   function advance(g, touch, time) {
     const x = touch.clientX, dx = x - g.x, dy = Math.abs(touch.clientY - g.y);
-    sample(g, time, x);
     if (!g.locked) {
-      // Follow the finger, not scroll events: the player also scrolls the text.
-      if (dy >= 12 && dy > Math.abs(dx)) {
+      // Let the native scroller own the rest of this gesture immediately.
+      // Do not sample velocity, lay out panels or touch the text on a pan.
+      if (dy >= START && dy > Math.abs(dx)) {
         if (!mounted()) revealBars();
         return cancel();
       }
@@ -199,16 +464,15 @@ const closeDrawer = (() => {
       freeze();
       g.locked = true;
       reader.classList.add('sliding');
-      g.frameTime = performance.now();
-      g.shown = null;
     }
+    sample(g, time, x);
     const next = clamp(position + sign * (x-g.prev) / width);
-    if (g.shown === null || motionOff()) {
+    if (!g.painted || motionOff()) {
       // The first move must place the newly mounted dialog before it paints.
       paint(next);
-      g.shown = next;
-    } else if (next !== position && !dragFrame) {
-      dragFrame = requestAnimationFrame(drawDrag);
+      g.painted = true;
+    } else if (next !== position) {
+      motionClock.next(drawDrag);
     }
     position = next;
     g.prev = x;
@@ -219,8 +483,8 @@ const closeDrawer = (() => {
     if (!drag) return;
     if (e.touches.length !== 1) return cancel();
     advance(drag, e.touches[0], e.timeStamp);
-    // Cancel only a claimed horizontal gesture. Otherwise native fling handling
-    // can swallow the first tap after a fast swipe, even on the newly opened sheet.
+    // Chromium otherwise interprets a fast horizontal release as a fling
+    // and consumes the next tap. Never cancel a vertical or undecided move.
     if (drag?.locked && e.cancelable) e.preventDefault();
   }
   function end(e) {
@@ -233,15 +497,21 @@ const closeDrawer = (() => {
     drag = null;
     if (e.cancelable) e.preventDefault(); // don't also tap a chapter or start audio
     const speed = sign * releaseSpeed(g.points, e.timeStamp);
-    if (Math.abs(speed) >= MIN_THROW) return settle(Number(speed > 0), speed);
     const direction = sign * (g.origin ? -1 : 1);
     const distance = (g.prev - g.x) * direction;
     const reversal = direction < 0 ? g.prev - g.low : g.high - g.prev;
-    if (short.checked && distance >= 18 && reversal < 12) return settle(1 - g.origin);
-    settle(Number(position >= .5));
+    if (short.checked && distance >= 18 && reversal < 12 && speed*sign*direction > -MIN_THROW) return settle(1-g.origin,speed);
+    // Predict the resting edge over a short deceleration window. Small
+    // last-sample tremors no longer override an almost completed gesture.
+    // Short, decisive strokes can slow just before lift. Use their total
+    // travel for intent but the measured final speed for the animation.
+    if (distance >= 18 && reversal < 6 && e.timeStamp-g.start < 85 && speed*sign*direction > 0) {
+      return settle(1-g.origin,speed);
+    }
+    const projected = position + speed*.24/width;
+    settle(Number(projected >= .5),speed);
   }
-  // Touch events stay on the original target. Listen above the floating bars
-  // too, and let a new finger interrupt a preview returning to closed.
+  // Keep native pan-y and pinch-zoom. Only a claimed swipe needs cancellation.
   for (const surface of [reader, left, right, shade]) {
     surface.addEventListener('touchstart', start, {passive:true});
     surface.addEventListener('touchmove', move, {passive:false});
@@ -250,9 +520,35 @@ const closeDrawer = (() => {
   }
 
   const close = () => settle(0);
+  // During the short pre-modal interval the shade owns outside taps. A click
+  // on a control must establish the modal stack before it opens a child dialog.
+  shade.onclick = () => { if (presenting()) close(); };
+  document.addEventListener('keydown',event => {
+    if (!presenting()) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      close();
+    } else if (event.key === 'Tab') {
+      event.preventDefault();
+      if (target) promote();
+    } else if (!drawer.contains(event.target)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  },true);
   for (const panel of [left, right]) {
     const opener = panel === left ? el('openCatalog') : el('openPlayback');
-    opener.onclick = () => { if (mount(panel)) settle(1); };
+    opener.onclick = event => {
+      if (!mount(panel)) return;
+      // Keyboard and assistive activation need native focus immediately.
+      if (event.isTrusted && !event.detail) promote();
+      settle(1);
+    };
+    panel.addEventListener('click',event => {
+      if (drawer !== panel || !presenting()) return;
+      if (!target) { event.preventDefault(); event.stopPropagation(); return; }
+      if (!event.target.closest('.drawerClose')) promote();
+    },true);
     panel.querySelector('.drawerClose').onclick = close;
     panel.onclick = e => {
       if (e.target !== panel) return;
@@ -264,15 +560,19 @@ const closeDrawer = (() => {
       e.preventDefault();
       close();
     };
-    panel.onclose = () => { if (panel === drawer && !mounted()) finish(0); };
+    panel.onclose = () => {
+      // A queued close can outlive the old gesture or a rapid reopen.
+      if (panel === drawer && !panel.open && !panel.hasAttribute('inert') && !presenting()) finish(0);
+    };
   }
   function reset() {
     drag = null;
-    if (drawer.open) width = drawer.getBoundingClientRect().width;
-    finish(drawer.open ? target : 0);
+    if (!mounted()) return;
+    if (drawer.open || presenting()) width = drawer.getBoundingClientRect().width;
+    finish(drawer.open || presenting() ? target : 0);
   }
   window.addEventListener('resize', reset);
   window.addEventListener('pagehide', reset);
-  reduced.addEventListener('change', reset);
-  return close;
+  systemMotion.addEventListener('change', reset);
+  return {closeDrawer:close, prepareCatalog};
 })();

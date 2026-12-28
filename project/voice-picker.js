@@ -23,6 +23,7 @@ function placePicker() {
   const below = bounds.bottom - rect.bottom - gap - edge;
   const above = rect.top - bounds.top - gap - edge;
   const up = below < picker.offsetHeight && above > below;
+  picker.style.transformOrigin = `${pickerButton === rate ? 'right' : 'left'} ${up ? 'bottom' : 'top'}`;
   picker.style.maxHeight = `${up ? above : below}px`;
   const left = pickerButton === rate ? rect.right - picker.offsetWidth : rect.left;
   picker.style.left = `${Math.max(edge, Math.min(left - bounds.left, bounds.width - picker.offsetWidth - edge))}px`;
@@ -139,7 +140,11 @@ const models = [
   ['2', '浏览器中文朗读', '系统朗读'],
   ...speechAPI ? [['3', '自定义 API', '自定义']] : []
 ];
-function setModel(value) { setModelChoices(models, value); }
+function setModel(value) {
+  const choices = edition ? models.filter(([id]) => +id >= 2) : models;
+  if (edition?.recordings.size) choices.unshift(['4','优先播放已存音频','已存优先']);
+  setModelChoices(choices,value);
+}
 const preferredModel = readPreference('readerModel');
 setModel(preferredModel === '3' ? '0' : preferredModel);
 bindPicker(rate)([.75,1,1.15,1.25,1.5,1.75,2].map(r => [String(r), r+'×']), rate.value, 1);

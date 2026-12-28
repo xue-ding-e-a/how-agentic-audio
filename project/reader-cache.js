@@ -5,8 +5,16 @@ const autoCache = el('autoCache');
 const recorded = __RECORDED__;
 const voiceChoices = __VOICE_CHOICES__;
 const published = ['0-0-0.mp3','0-0-1.mp3','1-0-0.mp3'];
-const tracks = book.flatMap(({parts}, chapter) => parts.map((_, part) => ({chapter, part})));
-const starts = book.map((_, i) => tracks.findIndex(t => t.chapter === i));
+let tracks, starts;
+function indexTracks() {
+  tracks = [];
+  starts = book.map(({parts}, chapter) => {
+    const first = tracks.length;
+    parts.forEach((_, part) => tracks.push({chapter, part}));
+    return first;
+  });
+}
+indexTracks();
 const current = () => starts[c] + p;
 if (recorded) el('recordingSummary').textContent = `${book.length} 篇 · ${tracks.length} 段`;
 const localBase = 'http://127.0.0.1:17629';
@@ -32,12 +40,25 @@ window.addEventListener('storage', event => {
   if (!recorded && event.key === 'readerAutoCache') setAutoCache(event.newValue !== 'off');
 });
 function sampleName(s, index) {
+  if (edition) return '';
   const {chapter, part} = tracks[index];
   const file = `${s.model}-${chapter}-${part}.mp3`;
   if (recorded && s.model === 0) {
     return published.includes(file) ? file : `audio/${book[chapter].parts[part].key}.mp3`;
   }
   return s.voice === voiceChoices[s.model]?.[0][0] && published.includes(file) ? file : '';
+}
+// Saved narration is a playback source, not a second transcript. Missing
+// clips in saved-first mode fall back to the device, never to a paid call.
+function storedClip(s,index) {
+  if (!edition || (s.model !== 4 && s.model !== 3)) return null;
+  const {chapter,part} = tracks[index];
+  const meta = edition.recordings.get(chapter);
+  if (!meta || part >= meta.count || (s.model === 3 && meta.profile !== speechAPI.profile)) return null;
+  return meta;
+}
+function usesSystem(s,index) {
+  return s.model === 2 || (s.model === 4 && !storedClip(s,index));
 }
 function readyInChapter(chapter) {
   return book[chapter].parts.reduce((n, _, i) => n + Number(selection.ready.has(starts[chapter] + i)), 0);
@@ -71,11 +92,11 @@ function chooseVoice(saved = readPreference('readerVoice:' + model.value)) {
   stopQueue();
   const m = +model.value;
   speechAPI?.reflectSelection(m === 3);
-  const options = m === 3 ? [[speechAPI.voice, speechAPI.voice]] : voiceChoices[m] || [['system', '跟随系统']];
+  const options = m === 3 ? [[speechAPI.voice, speechAPI.voice]] : m === 4 ? [['saved','本地录音']] : voiceChoices[m] || [['system', '跟随系统']];
   setVoiceChoices(options, saved);
   voice.disabled = autoCache.disabled = recorded || m === 2;
   selection = { model:m, voice:voice.value, ready:new Set() };
-  updateReady(selection, tracks.map((_, i) => i).filter(i => sampleName(selection, i)));
+  updateReady(selection, tracks.map((_, i) => i).filter(i => sampleName(selection, i) || storedClip(selection,i)));
   startQueue();
 }
 function serviceError(code, wait = 0) {
@@ -105,7 +126,14 @@ async function refreshCache(s, signal) {
   return progress.blocked;
 }
 async function requestAudio(s, index, signal) {
+  if (storedClip(s,index)) {
+    const {chapter,part} = tracks[index];
+    const blob = await edition.getClip(chapter,part);
+    signal.throwIfAborted();
+    return new Response(blob);
+  }
   if (s.model === 3) return speechAPI.request(s, index, signal);
+  if (edition) throw Error('请使用系统朗读或自定义语音 API');
   const sample = sampleName(s, index);
   if (recorded) {
     const response = await fetch('./' + sample, {signal});

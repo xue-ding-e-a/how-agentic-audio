@@ -272,7 +272,7 @@ test('手机页面：音频、倍速、定位、暂停、跳段和浏览器边�
   // Re-selecting the current chapter must not rewind; explicitly jump to its first cue.
   await page.tap('#openCatalog');
   await page.locator('#chapters button').first().tap();
-  await page.locator('#catalogDrawer').waitFor({state:'hidden'});
+  await require('./tests/parked.cjs')(page.locator('#catalogDrawer'));
   await until('把核心原理、设计取舍与动手实验串成一条清晰路线。');
   await page.tap('#openPlayback');
   await pick(page,'model','1');

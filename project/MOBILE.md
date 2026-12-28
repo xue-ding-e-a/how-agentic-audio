@@ -2,7 +2,7 @@
 
 ## 目前进度
 
-公开站点使用仓库根目录的预录版，默认男声共 608 段，访客无需密钥或本机服务。以下命令均从 `project/` 执行。`npm run build:pages` 会核对录音并重建根目录入口；`npm run build:live` 只生成本机版。**不要用预览页面或本机版覆盖公开入口。**
+以下命令均从 `project/` 执行。多书书架用 `npm start` 打开 `http://127.0.0.1:17630/`，支持导入、AI 识别、原文朗读与章节 MP3 下载，详见[使用说明](../README.md#用自己的书开始)。内置书有 608 段录音，无需密钥。`npm run build:pages` 会核对录音并重建根目录入口与 `library-vendor/`；`npm run build:live` 只生成传统单书本机版。**不要用预览页面或本机版覆盖公开入口。**
 
 公开版「听书设置 → API 接口设置」支持用户自带 OpenAI 兼容语音接口。仅公开版构建载入 `speech-api.js`、`speech-api.html`、`speech-api.css`。浏览器使用 Bearer 鉴权直连 HTTPS 接口，需服务端允许 CORS。密钥仅存本页内存，不使用中转和后台缓存队列。`npm run test:api` 全程拦截请求，不消耗真实额度。
 
@@ -16,7 +16,7 @@
 | book.cjs、track-starts.json、make-mobile.cjs | 从源稿生成排版和朗读轨道；索引用源稿行号或 [行号, 朗读字符偏移] 保留段号 |
 | mobile-preview.html | 本地模拟测试用页面，不能原样发布 |
 | pages/ | 本机服务的页面与三段样音。可选的云端构建会改写这里的 index.html，请在独立工作副本中操作 |
-| live.cjs、synth.cjs、api-key.cjs | 电脑流式服务与语音配置，npm start 监听 127.0.0.1:17629，真实合成需要进程环境变量 AIPROXY_API_KEY |
+| live.cjs、synth.cjs、api-key.cjs | 电脑流式服务与语音配置，npm run start:live 监听 127.0.0.1:17629，真实合成需要进程环境变量 AIPROXY_API_KEY |
 | chapter01.md 至 chapter10.md、preface.md、introduction.md | 12 篇源文稿。先 npm ci，修改文稿后核对分段位置，执行 npm run build:live、npm run preview:mobile、npm run test:book。原图在仓库根目录 book-art/，发布时一同保留 |
 | audio-cache/、*.sample、*.mobile | 已生成的书稿音频、本机样本和模拟测试数据。没有附带整本书的合成结果 |
 | server.cjs、voice.ps1、How-Agentic.html、public/、reader.cjs、player.js | 早期 Windows 语音、离线版及旧播放器，保留用于参考 |

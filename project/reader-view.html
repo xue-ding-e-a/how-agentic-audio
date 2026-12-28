@@ -48,5 +48,18 @@
   <label>自动跟读<input id="autoFollow" type="checkbox" checked></label>
   <label>短划优先<input id="quickSwipe" type="checkbox"></label>
   <small>默认轻甩看方向，拖住再松手看是否过半。开启后，慢划一小段也能开合。</small>
+  <details id="motionOptions">
+    <summary>动效帧率<span id="motionValue">自动</span></summary>
+    <fieldset id="motionRates" aria-label="网页动效帧率上限（FPS）">
+      <div id="motionPresets">
+        <button data-fps="0">自动</button><button data-fps="30">30</button><button data-fps="60">60</button><button data-fps="90">90</button>
+        <button data-fps="120">120</button><button data-fps="144">144</button><button data-fps="160">160</button><button data-fps="165">165</button>
+        <button data-fps="180">180</button><button data-fps="200">200</button><button data-fps="220">220</button><button data-fps="240">240</button>
+      </div>
+      <input id="motionRate" type="range" min="30" max="240" step="1" aria-label="动效帧率上限（FPS）" aria-describedby="motionHint">
+    </fieldset>
+    <div class="motionDemo"><div aria-hidden="true"><i id="motionDot"></i></div><span id="motionReading">预览测量中…</span></div>
+    <small id="motionHint">自动：跟随浏览器。手动：限制网页动效每秒更新次数。预览显示实际更新频率，受屏幕和浏览器限制。</small>
+  </details>
   <label>减少动态效果<input id="lessMotion" type="checkbox"></label>
 </dialog>

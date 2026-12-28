@@ -1,0 +1,193 @@
+<dialog id="library" class="libraryPanel" aria-labelledby="libraryTitle">
+  <header class="row"><h2 id="libraryTitle" class="serif">切换电子书</h2><button id="manageBooks" aria-pressed="false" hidden>管理</button><button data-dismiss aria-label="关闭切换电子书">×</button></header>
+  <div class="libBody">
+    <p id="libraryStatus" role="status"></p>
+    <div id="bookList" role="group" aria-label="已保存的电子书"></div>
+  </div>
+  <footer><button id="addBook" class="primary full">＋ 导入新书</button><small>书籍和进度保存在当前浏览器，清除网站数据会移除它们。</small></footer>
+</dialog>
+<dialog id="importer" class="libraryPanel" aria-labelledby="importTitle">
+  <header class="row">
+    <h2 id="importTitle" class="serif">导入新书</h2>
+    <div class="importAI" role="group" aria-label="导入 AI 设置与说明">
+      <details id="importHelp">
+        <summary aria-label="AI 设置说明：识别工具、工作原理和适用场景">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v6"/><circle cx="12" cy="16.5" r="1.15" fill="currentColor" stroke="none"/></svg>
+        </summary>
+        <div class="importGuide" tabindex="0" role="region" aria-label="识别方式对比">
+          <section id="fileApiGuide">
+            <h3>文件导入 · 文字版与扫描版</h3>
+            <div>
+              <h4><strong>不配置 AI</strong>本机按文件格式解析</h4>
+              <p>PDF.js 直接读取 PDF 文字层中的字符，按字符位置还原行和段落。</p>
+              <p>免费、不上传文件，但读不出纯扫描页。</p>
+              <details id="fileTools">
+                <summary>Word、TXT 等格式用什么工具？</summary>
+                <dl>
+                  <dt data-ext="docx">DOCX</dt><dd>fflate 解压文件，DOMParser 解析其中的 XML，读取段落、标题和表格文字。</dd>
+                  <dt data-ext="doc">DOC</dt><dd>CFB 打开旧版 Word 文件，再按文件里的索引拼出主文档文字。</dd>
+                  <dt data-ext="txt">TXT</dt><dd>浏览器用 TextDecoder 按 UTF-8、GB18030 等编码将文件还原为文字。</dd>
+                  <dt data-ext="md markdown">Markdown</dt><dd>TextDecoder 解码文字，再按 # 等标记提取标题和段落。</dd>
+                  <dt data-ext="htm html">HTML</dt><dd>浏览器按 DOM 结构定位正文，过滤导航、广告等内容。</dd>
+                </dl>
+              </details>
+            </div>
+            <div>
+              <h4><strong>配置 AI 后</strong>视觉模型识别扫描页</h4>
+              <p>点「识别扫描版 PDF」并确认，仅将疑似扫描页转成图片逐页上传。模型结合字形、排版和上下文，按阅读顺序转录文字。</p>
+              <p>能读扫描件，但模糊处可能猜错或漏字。</p>
+            </div>
+          </section>
+          <section id="textApiGuide" hidden>
+            <h3>文件导入 · <span id="guideFormat"></span></h3>
+            <div>
+              <h4><strong>不配置 AI</strong>本机解析文件</h4>
+              <p id="guideParser"></p>
+              <p>免费、不上传文件。只读已有的文字，不识别图片中的字。</p>
+            </div>
+            <div>
+              <h4><strong>配置 AI 后</strong>对话模型辅助分章</h4>
+              <p>正文提取方式不变。校对时点「AI 识别书名与目录」，只发送段落编号和段首样本。模型按语义推断书名、章名和起始段。</p>
+              <p>能识别格式特殊的标题，也可能分错章。不改正文，不发送图片。</p>
+            </div>
+          </section>
+          <section id="imageApiGuide" hidden>
+            <h3>图片导入 · 怎么识别书页文字？</h3>
+            <div>
+              <h4><strong>不配置 AI</strong>Tesseract OCR</h4>
+              <p>本机把书页当作单栏，用 LSTM 神经网络逐行识别简体中文和英文。</p>
+              <p>免费、不上传图片。适合清晰的印刷体，手写字易认错，多栏易读错顺序。</p>
+            </div>
+            <div>
+              <h4><strong>配置 AI 后</strong>视觉模型整页转录</h4>
+              <p>点「改用 AI 识别」并确认，逐页上传图片。模型结合字形、版面和上下文判断阅读顺序，再转录标题和正文。</p>
+              <p>手写字或多栏排版可以试试，但模型可能漏字，或补出原图没有的字。</p>
+            </div>
+          </section>
+          <section id="urlApiGuide" hidden>
+            <h3>网页导入 · 正文由浏览器提取</h3>
+            <div>
+              <h4><strong>不配置 AI</strong>HTML / DOM 规则提取</h4>
+              <p>本机联网读取网页，按 article、main 等标签定位正文，过滤导航和广告，按标题分章。</p>
+              <p>免费。复杂页面可能漏段或混入广告。</p>
+            </div>
+            <div>
+              <h4><strong>配置 AI 后</strong>对话模型辅助分章</h4>
+              <p>校对时点「AI 识别书名与目录」，只发送段落编号和段首样本。模型按语义推断书名、章名和起始段，不改正文。</p>
+              <p>可补全目录，也可能分错章。AI 不访问网页，无法解决登录、跨域或动态加载问题。</p>
+            </div>
+          </section>
+          <section id="outlineApiGuide" hidden>
+            <h3>校对 · 书名和目录怎么确定？</h3>
+            <div>
+              <h4><strong>不配置 AI</strong>本机按标题规则分章</h4>
+              <p>用正则表达式匹配「第一章」「Chapter 1」「# 标题」等格式。没有标题的长文会按长度分节。</p>
+              <p>免费、不上传文字。标题格式特殊时可能漏分章节。</p>
+            </div>
+            <div>
+              <h4><strong>配置 AI 后</strong>对话模型按语义分章</h4>
+              <p>点「AI 识别书名与目录」，向模型发送段落编号和段首样本（最多 180 段，每段最多 56 个字符）。模型推断书名、章名和起始段，本机核对段号后合并目录。</p>
+              <p>可补充格式不规范的标题，但样本有限，可能漏章或分错章。不会改写正文。</p>
+            </div>
+          </section>
+          <small><span id="guideDefault">「提取图书」不调用外部 AI 接口。</span>调用接口需联网，可能计费。</small>
+          <small id="guideModel"></small>
+        </div>
+      </details>
+      <button data-ai aria-haspopup="dialog" aria-controls="aiPanel">AI 设置</button>
+    </div>
+    <button data-dismiss aria-label="关闭导入">×</button>
+  </header>
+  <div class="libBody">
+    <fieldset id="importSources">
+      <div class="sizes" id="importTabs"><button data-tab="file" aria-pressed="true">文件</button><button data-tab="image" aria-pressed="false">图片</button><button data-tab="url" aria-pressed="false">网页</button></div>
+      <section data-source="file">
+        <label class="bookPicker" for="bookFile">
+          <input type="file" id="bookFile" accept=".pdf,.docx,.doc,.txt,.md,.markdown,.html,.htm" aria-labelledby="filePrompt" aria-describedby="fileLimits">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6a2 2 0 0 1 2-2h5l2.5 3H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z"/><path d="M9 13.5h6m-3-3v6"/></svg>
+          <strong id="pickedFile" dir="auto"></strong>
+          <span id="filePrompt">从文件夹选择文件</span>
+          <small id="fileLimits">
+            <span>PDF、Word（DOC/DOCX）</span><b>最大 50 MB</b>
+            <span>TXT、Markdown、HTML</span><b>最大 8 MB</b>
+          </small>
+        </label>
+        <button class="full" id="scanPdf" hidden>识别扫描版 PDF · 需视觉模型</button>
+      </section>
+      <section data-source="image" hidden>
+        <input type="file" id="imageFiles" accept="image/jpeg,image/png,image/webp" multiple hidden>
+        <input type="file" id="cameraFile" accept="image/*" capture="environment" hidden>
+        <div class="imageSources">
+          <button id="selectImages"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m3 17 5-4 4 3 4-5 5 5"/></svg>选择图片</button>
+          <button id="takePhoto"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8Q3 6 5 6H8L10 3H14L16 6H19Q21 6 21 8V18Q21 20 19 20H5Q3 20 3 18Z"/><circle cx="12" cy="13" r="4"/></svg>拍照</button>
+        </div>
+        <p>可多选或连续拍摄书页，按下方顺序合成一本书。支持 JPG、PNG、WebP，最多 30 页，每张不超过 20 MB。</p>
+        <div id="imagePages" aria-label="书页顺序" role="group"></div>
+        <p id="imageHint">首次使用本机识别需加载约 7 MB。<button id="scanImages" hidden>改用 AI 识别（可能计费）</button></p>
+      </section>
+      <section data-source="url" hidden>
+        <label for="bookURL">网页链接</label>
+        <textarea id="bookURL" rows="4" inputmode="url" placeholder="请粘贴要导入的网页链接" spellcheck="false"></textarea>
+      </section>
+      <button class="primary full" id="extractBook">提取图书</button>
+    </fieldset>
+    <fieldset id="bookDraft" hidden>
+      <label for="bookName">书名</label><input id="bookName" maxlength="100">
+      <div class="row"><label for="draftText">校对正文</label><button id="identifyBook">AI 识别书名与目录</button></div>
+      <textarea id="draftText" rows="6" spellcheck="false"></textarea>
+      <p id="draftWarning"></p><p id="draftInfo"></p>
+      <details><summary>预览目录</summary><ol id="draftChapters"></ol></details>
+      <p>点「AI 识别书名与目录」会把段落编号和段首样本发给对话模型，可能计费。只调整书名和目录，不改正文。编辑正文会恢复本地分章。</p>
+      <div class="row"><button id="resetImport">重新选择</button><button class="primary" id="saveBook">保存并阅读</button></div>
+    </fieldset>
+    <p id="importStatus" role="status"></p><button data-cancel hidden>停止处理</button>
+  </div>
+</dialog>
+<dialog id="aiPanel" class="libraryPanel" aria-labelledby="aiTitle">
+  <header class="row"><h2 id="aiTitle" class="serif">AI 文档识别</h2><button data-dismiss aria-label="关闭 AI 设置" autofocus>×</button></header>
+  <div class="libBody">
+    <section aria-label="文档识别服务">
+      <label for="chatURL">接口地址 <small id="chatProtocol">自动识别接口</small></label>
+      <input type="url" id="chatURL" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="512" placeholder="服务商的 HTTPS 地址">
+      <label for="chatKey">API Key <small>刷新后清除</small></label>
+      <div class="apiConnect">
+        <input type="password" id="chatKey" dir="ltr" placeholder="粘贴密钥" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="2048" aria-describedby="chatPrivacy">
+        <button id="fetchChatModels" disabled>获取模型</button>
+      </div>
+      <small id="chatPrivacy">密钥只发给所填服务商。获取列表不发送书稿。</small>
+    </section>
+    <section aria-label="识别模型">
+      <label for="visionModel">视觉模型 <small>看图转录书页文字</small></label>
+      <div class="apiSelect"><select id="visionModel" aria-describedby="chatHint" disabled></select></div>
+      <input id="visionModelCustom" aria-label="手动填写视觉模型 ID" placeholder="填写视觉模型 ID" autocomplete="off" autocapitalize="none" maxlength="512" spellcheck="false" hidden>
+      <label for="chatModel">对话模型 <small>根据段首判断书名和章节</small></label>
+      <div class="apiSelect"><select id="chatModel" aria-describedby="chatHint" disabled></select></div>
+      <input id="chatModelCustom" aria-label="手动填写对话模型 ID" placeholder="填写对话模型 ID" autocomplete="off" autocapitalize="none" maxlength="512" spellcheck="false" hidden>
+      <small id="chatHint">只选一个时，两项共用该模型。识图需支持图片输入。</small>
+    </section>
+  </div>
+  <footer>
+    <p id="aiStatus" role="status"></p>
+    <div class="row"><button id="forgetChat" hidden>清除配置与密钥</button><button class="primary" id="saveChat" disabled>保存设置</button></div>
+  </footer>
+</dialog>
+<dialog id="studio" class="libraryPanel" aria-labelledby="studioTitle">
+  <header class="row"><h2 id="studioTitle" class="serif">章节音频与下载</h2><button data-dismiss aria-label="关闭章节音频">×</button></header>
+  <div class="libBody">
+    <div class="studioTitle"><small>远 山 听 书　 /　AUDIOBOOK</small><strong id="audioBookTitle" class="serif"></strong></div>
+    <fieldset>
+      <label for="audioChapter">选择章节</label><select id="audioChapter"></select>
+      <p id="listenSource"></p>
+      <button class="primary full" id="listenNow">播放原文</button>
+      <div class="row" id="savedActions"><button id="downloadChapter">下载本章 MP3</button><button id="clearChapter">清除本章音频</button></div>
+      <section id="renderOptions">
+        <div class="row"><b>生成原文音频</b><button id="configureSpeech">设置语音 API</button></div>
+        <p id="renderHint"></p>
+        <button class="full" id="renderChapter">生成本章 MP3</button>
+        <button class="full" id="renderBook">生成全书缺失音频</button>
+      </section>
+    </fieldset>
+    <p id="studioStatus" role="status"></p><button data-cancel hidden>停止生成</button>
+    <section id="recordingList"></section>
+  </div>
+</dialog>
