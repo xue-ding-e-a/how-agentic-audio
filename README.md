@@ -2,128 +2,136 @@
   <img src="docs/brand/logo.svg" width="108" height="108" alt="远山听书：山间日出与湖面声波">
 </p>
 
-<h1 align="center">远山听书<br><sub>电子书架 · 原文伴读 · AI 有声书</sub></h1>
+<h1 align="center">远山听书</h1>
 
 <p align="center">
-  导入 PDF、Word、图片或网页，在线阅读、边听边看，或把原文按章生成 MP3。内置 Datawhale《How-Agentic》及其全书录音。
+  <strong>把自己的文档、书页和网页，变成可以边读边听的书。</strong><br>
+  浏览器里的个人书架，支持原文跟读和 AI 有声书制作。
 </p>
 
 <p align="center">
-  <a href="https://xue-ding-e-a.github.io/how-agentic-audio/"><img src="https://img.shields.io/badge/GitHub_Pages-Listen-175a4c?logo=github&amp;logoColor=white" alt="打开 GitHub Pages 听书"></a>
-  <a href="#全书内容"><img src="https://img.shields.io/badge/Audio-11h_10m-497664" alt="录音时长约 11 小时 10 分钟"></a>
-  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-20.16%2B-417b3c?logo=nodedotjs&amp;logoColor=white" alt="开发环境 Node.js 20.16 及以上"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/CC-BY--NC--SA_4.0-344d48" alt="知识共享 署名-非商业性使用-相同方式共享 4.0"></a>
+  <a href="https://xue-ding-e-a.github.io/how-agentic-audio/"><strong>打开远山听书 ↗</strong></a> ·
+  <a href="#用自己的书开始">导入新书</a> ·
+  <a href="#按章生成有声书">制作有声书</a> ·
+  <a href="#数据与隐私">数据与隐私</a> ·
+  <a href="#快速开始">本地运行</a>
 </p>
 
+远山听书最初是为 Datawhale《How-Agentic》做的在线有声读本。现在，**你可以把自己的 PDF、Word 文档、书页照片和网页文章放进同一个书架**。在家读几页，出门时双击刚读到的那句话，接着听。
+
+**无需注册。** 用设备语音听原文不需要密钥；接入自己的语音 API，还能按章生成并下载 MP3。手边没有文件？第一次打开网页，直接按 ▶ 就能试听[内置的《How-Agentic》](#内置有声读本)。
+
 <p align="center">
-  <a href="https://xue-ding-e-a.github.io/how-agentic-audio/"><strong>在线听全书</strong></a> ·
-  <a href="#界面与操作">界面与操作</a> ·
-  <a href="#快速开始">本地运行</a> ·
-  <a href="project/MOBILE.md">自建语音服务</a> ·
-  <a href="https://github.com/datawhalechina/how-agentic">原书</a>
+  <a href="https://xue-ding-e-a.github.io/how-agentic-audio/"><img src="docs/screenshots/personal-library.jpg" width="900" alt="远山听书：从个人书架打开示例书稿《山行手记》，跟随高亮听原文，按章生成 MP3"></a>
 </p>
 
 ## 用自己的书开始
 
-在仓库根目录运行，使用 Node.js 20.16+，已有构建产物时无需安装依赖：
+[打开网页版](https://xue-ding-e-a.github.io/how-agentic-audio/)，点左上角 **⇄ → 导入新书**，选一种来源。文件和图片在浏览器里处理，点「提取图书」不会调用外部 AI 接口。
 
-```bash
-npm --prefix project start
-```
-
-在同一台设备用 Chrome 等现代浏览器打开 <http://127.0.0.1:17630/>。该服务只监听本机，只提供书架所需资源和公开网页导入，不接收本地书稿和 AI 密钥。退出服务按 `Ctrl+C`。
-
-1. **左上角 ⇄ → 导入新书**：选择「文件」「图片」或「网页」，准备好内容后点「提取图书」。图片可从相册多选或逐页拍照，用箭头调整顺序。提取后可修改书名、校对文字和预览目录。标题可用 `# ` 开头，支持常见中英文章节名。没有目录的长文会自动分节。
-2. **保存并阅读**：导入后点 ⇄ 可随时切换已保存的电子书，每本书分别保留进度。点「管理」可以移除书籍。左上角目录选章；双击文字从该句开始听，或用底部播放键。新书默认使用设备的中文系统语音，无需 AI 密钥。
-3. **右上角听书设置 → 章节音频与下载 → 设置语音 API**：选择语音模型和音色，点「生成本章 MP3」或补齐全书。合成使用导入时校对的原文，不需要对话模型。确认字数和调用次数后开始，逐段保存。中途停止后，可用同样的接口、模型、音色和风格继续。更换音色前请先下载、再清除对应章节的旧音频。
-4. **重听与导出**：「章节音频与下载」里的播放键优先用本地音频，缺失的部分使用系统语音，不触发付费合成。完整章节可以下载 MP3。若同章的录音采样率或声道不同（例如内置前言），则提供按顺序编号的分段 MP3 压缩包。单次下载整理上限为 160 MiB。
-
-### 来源与限制
-
-| 来源 | 支持范围 |
+| 你手边有 | 怎么导入 |
 | --- | --- |
-| PDF | 最大 50 MiB。点「提取图书」在本机读取文字层。选择 PDF 后也可点「识别扫描版 PDF」，确认后仅将疑似扫描页逐页发送给视觉模型。未识别的页面会提示。 |
-| 图片 | 支持 JPG、PNG、WebP，每张最多 20 MiB、一次最多 30 张。「提取图书」始终在浏览器本机识别简体中文和英文印刷体，不上传图片，不需要密钥。首次识别按需加载约 7 MiB 组件，建议使用新版浏览器和清晰、正向的单栏书页。只有在「AI 设置」保存配置并点「改用 AI 识别」后，才会询问是否向指定模型逐页发图，可能计费。同一窗口可复用已识别页。入库只保存校对后的文字，不存照片。 |
-| Word | 最大 50 MiB。DOCX 读取正文段落、标题样式和表格文字；旧版 DOC 支持未加密 Word 97–2003 主文档，特殊编码或失败时请另存 DOCX。图片文档可另存 PDF 后识别。 |
-| 网页 | 每行一个公开网址，一次最多 30 页，按顺序合并。不抓取子链接、登录或运行网页脚本。本机服务只允许标准端口的公网 HTTP(S) HTML 页面，每页限 4 MiB、15 秒、5 次跳转。静态站直连仅适用于允许 CORS 的无跳转网页；遇到跨域限制、动态加载可改用本机服务、导入 HTML 或截图。 |
-| 其他 | TXT、Markdown、HTML 最大 8 MiB。导入的是纯文字，不复刻原件版式、图片或宏。每本最多 300 万字符、1500 章、12 万段。 |
+| 一份讲义或书稿 | 选「文件」，打开 PDF、Word、TXT、Markdown 或 HTML。PDF 默认读取文字层。 |
+| 几页纸质书 | 选「图片」，从相册多选或逐页拍照，调好顺序。本机 OCR 可识别简体中文和英文印刷体。 |
+| 一组公开文章 | 选「网页」，每行粘贴一个链接，按顺序合成一本书。遇到跨域限制，可改用[本机书架](#快速开始)或导入另存的 HTML。 |
 
-导入结果和手动生成的音频保存在**当前浏览器、当前站点的 IndexedDB**；阅读和收听位置保存在本地存储。换域名、端口、浏览器或设备不会同步。清除网站数据会丢失，请保留原件。移除书籍也会移除相应音频与进度，不会删除源文件或已下载的 MP3。仅导入你有权使用的内容，发布时不要上传私人书稿。
+点 **提取图书**，检查书名和正文，展开 **预览目录**。例如，单独写一行 `# 雾起松林`，它就会成为章标题。「第一章」「Chapter 1」等常见标题也会自动识别，没有标题的长文会按长度分节。
 
-### AI 接口与计费
+点 **保存并阅读**，双击正文中的一句话开始听。新导入的书默认使用设备的中文语音，**不需要 API Key**。点 ⇄ 就能换书，每本书都有自己的阅读和收听记录。
 
-- **导入新书 → AI 设置**：填写可信服务的 HTTPS 地址和 API Key，点「获取模型」。两份列表均显示服务商返回的所有有效模型 ID，也可手动填写。图片和扫描页选支持图片输入的**视觉模型**，书名与目录选能输出 JSON 的**对话模型**。只选一个时两项共用。列出模型不代表它支持这项任务。
-- 文档识别与语音服务分别配置。默认使用 OpenAI 兼容接口，可填域名、基础地址（如 `https://服务商域名/v1`）或完整的 `/chat/completions` 地址。也支持 OpenAI Responses（填到 `/v1/responses`）、Anthropic Messages（填到 `/v1/messages`）和 Gemini（填到 `/v1beta`）。Anthropic 和 Gemini 官方域名可直接填写，地址栏旁显示识别出的协议。服务须允许当前网页跨域请求及对应鉴权头。获取列表只查询同一服务的 `/models`，不发送书稿；保存时不发请求，不会自动切换接口重试。
-- 「AI 识别书名与目录」只提交最多 180 个段首样本（每段最多 56 个字符），模型只能为已有段落标位置和取标题，不替换正文。识别结果不合适可以编辑正文恢复规则分章。
-- 「章节音频与下载 → 设置语音 API」和右上角「听书设置 → API 接口设置」共用同一语音服务。系统朗读不能保存成音频；生成 MP3 要用支持 `/v1/audio/speech` 的接口。每个导入的朗读段最多 360 字符。启用自定义 API 后，底部播放键会按需合成未保存的段落，可能计费；如只需收听已保存的音频，请从「章节音频与下载」面板播放。
-- API 密钥只在当前页面内存中使用，刷新后需重新填写。保存配置不会发起付费调用；关闭处理窗口或停止可阻止后续请求，已发送的请求仍可能计费。不要使用无限额密钥，也不要把敏感文稿发送给不可信的服务商。
-
-## 内置有声读本
-
-![远山听书手机端：左侧为章节目录，中间为跟读高亮与播放器，右侧为听书设置](https://xue-ding-e-a.github.io/how-agentic-audio/docs/screenshots/mobile-showcase.jpg)
-
-**第一次听？** [打开听书页](https://xue-ding-e-a.github.io/how-agentic-audio/)，点左上角目录，选「认识智能体」，按底部 ▶。默认播放 MiniMax 合成的有声男声，**全书无需登录、无需 API Key**。网页按段加载，播放时预读下一段，不会在打开时下载整本书。
-
-## 为什么做这个听书器
-
-第一章讲智能体的运行循环。只听文字，很容易错过「工具返回的结果去了哪里」；如果把整页直接交给朗读器，又会一并听到代码、图注和参考文献编号。
-
-远山听书把同一份书稿做成两种版本：**眼睛看到完整图文，耳朵听到连贯正文。** 听到「观察结果」时，可以停下来沿着图里的箭头走一遍，再双击下一句继续。两种版本共用章节和段落位置，不必来回翻找。
+<details>
+<summary>看图示：从选择文件到校对正文、预览目录</summary>
 
 <p align="center">
-  <a href="https://xue-ding-e-a.github.io/how-agentic-audio/"><img src="docs/screenshots/desktop.jpg" width="880" alt="桌面阅读页：第 1 章认识智能体，山湖封面、正文高亮与底部播放器"></a>
+  <img src="docs/screenshots/import-guide.jpg" width="720" alt="导入示例书稿，检查本地分出的四章和对应正文，确认后保存并阅读">
 </p>
+
+</details>
+
+<details>
+<summary>格式、大小限制与扫描件处理</summary>
+
+- 导入的是**提取并校对后的文字**，不保留原件版式、插图或宏。每本最多 300 万字符、1500 章、12 万段。
+- **PDF、Word**：每份最大 50 MiB。扫描版 PDF 可将书页另存为图片后在本机识别，或用[视觉模型](#ai-接口与计费)识别疑似扫描页。DOCX 支持正文、标题和表格文字；DOC 支持未加密的 Word 97–2003 主文档，若提取失败请另存为 DOCX。
+- **TXT、Markdown、HTML**：每份最大 8 MiB。
+- **图片**：JPG、PNG、WebP，每张最多 20 MiB，一次最多 30 张。首次本机识别按需加载约 7 MiB 组件。清晰、正向的单栏书页效果较好，手写字、多栏排版和模糊照片请仔细校对。
+- **网页**：一次最多 30 页，每页最大 4 MiB。在线版只能直读允许跨域（CORS）且无跳转的网页。本机服务支持标准端口的公网 HTTP(S) 网页，每页限 15 秒、5 次跳转。两种方式都不会登录、执行网页脚本或抓取子链接；动态内容可截图后导入。
+
+</details>
 
 ## 界面与操作
 
-### 选一章，从一句话开始
+**听到一半想回看上一页？** 直接滚动正文，声音会继续播放。看完点底栏最右侧的「定位当前句」，就能回到正在读的地方。当前段落有浅色底，正在朗读的小句会加深高亮。
 
-| 目录选章 | 边听边读 | 拖动预览 |
-| :---: | :---: | :---: |
-| ![右划展开听书目录，显示当前章节与每章段数](docs/screenshots/contents.jpg) | ![以 1.25 倍速播放第一章，当前小句以浅绿色标出](docs/screenshots/listening.jpg) | ![拖到第 29 秒，预览对应的文字](docs/screenshots/scrub.jpg) |
-| 向右划，或点左上角菜单 | 双击正文，从该小句开始 | 拖住看文字，松手才跳转 |
+- **选章和续读**：向右滑打开目录，在「最近阅读」里点「读到」回到上次看的位置，点「听到」再按 ▶ 继续听。两种进度按书、按章分开保存，重开网页不会自动播放。
+- **跳转和倍速**：拖动进度条预览文字，松手跳转。显示段号时按段切换，整段录音就绪后可前后跳 10 秒。左下角调倍速，范围为 0.75× 至 2×。
+- **阅读和动效**：点顶部标题回到章首。点 **Aa** 调整字号、自动跟读、短划优先和动效帧率，也可以开启「减少动态效果」。向左滑打开听书设置，切换声音或调节音量。
 
-- **进度条有两种刻度。** 显示「第几段」时可以跳到章内其他段落；整段录音就绪后改为分秒，左右按钮变为后退、前进 10 秒。
-- **可以暂时离开高亮。** 手动滚动去看后面的内容，声音继续播放。点底栏最左侧的定位键，回到正在读的那一句。点顶部标题回到章首。
-- **下次接着读。** 目录 →「最近阅读」按最近使用顺序列出各章。点「读到」返回手动浏览的位置，点「听到」定位上次的听书进度，再按播放键续听。两者分开保存，看图、翻代码不会改变听到的时间。重开网页不会自动播放；点当前章节也不会把进度清零。
-- **进度精度与隐私。** 阅读按视窗中间的文字或图文块定位，字号、屏幕变化时尽量还原。原录音按段内时间续听，换声音、使用系统朗读或自定义 API 时按当前小句恢复；无语音边界的设备会估算句子位置。各章只保留最近一组位置与时间，记录在当前浏览器本地，不跨设备同步，清除本站数据后会消失。
+> 系统朗读需要设备具备中文语音。设备不提供朗读位置时，小句高亮会按时长估算。戴耳机时建议先调低音量；支持增益的浏览器中，录音音量 25% 为原声，100% 为 4 倍增益。
 
-### 图表和代码留在原处
+## 按章生成有声书
 
-| 第 2 章 · 工具与执行 | 第 6 章 · 多智能体协作 | 第 9 章 · 具身智能体 |
-| :---: | :---: | :---: |
-| ![工具参数示例与正文中的行内代码](docs/screenshots/code.jpg) | ![咕铛的厨房：四格分镜与短片入口](docs/screenshots/illustrations.jpg) | ![机器人小食铺的双臂装盘示意和图注](docs/screenshots/robot.jpg) |
-| 代码太宽时横向滑动 | 对照分镜，播放原书短片 | 点图片看细节，保留上下文 |
+系统朗读不能导出音频。想在其他播放器里听自己的书，可以用语音 API **直接朗读校对过的原文**，不需要对话模型，也不会把内容改成摘要或对谈。
 
-点开第 1 章的图 1-1，可以顺着「调用模型 → 工具请求 → 执行 → 新观察」查看完整循环。大图支持滚动，关闭后仍在原段落。
+1. 打开导入的书，点右上角 **听书设置 → 章节音频与下载 → 设置语音 API**。填入服务地址和限额密钥，选语音模型、基础音色，试听后点「保存并启用」。
+2. 选章，点 **生成本章 MP3**，或选 **生成全书缺失音频**。确认字数和预计调用次数后才开始批量合成。音频逐段保存，停止后用相同的接口、模型、音色和风格即可继续。
+3. 整章完成后点 **下载本章 MP3**。要换声音重做，先下载旧录音，再清除本章音频。清除录音不会删除正文和阅读进度。
+
+内置书已有全书录音，可直接按章下载。若同章各段的采样率或声道不同（如内置书前言），会改为下载按顺序编号的分段 MP3 压缩包。每次最多整理 160 MiB 音频。
+
+> **只想重听，不想产生新费用？** 从「章节音频与下载」面板点播放。它优先用已有录音，缺失部分用系统语音。启用自定义 API 后，正文底部的 ▶ 则会按需合成缺失的段落，可能计费。
+
+## 数据与隐私
+
+书架保存在**当前设备、当前浏览器、当前站点**。导入的正文和手动生成的录音存入 IndexedDB，阅读与收听位置保存在本地存储。在线版和本机版不共享书架，也不会跨设备同步。
+
+请保留源文件，重要录音及时下载。**清除网站数据会清空书架**。通过「⇄ → 管理」移除一本书，会同时移除它的本地音频和进度，不影响源文件或已下载的 MP3。
+
+### AI 接口与计费
+
+文档识别和语音合成**分别配置，按需使用**。导入页「AI 设置」旁的说明按钮会对比当前来源的本机处理和 AI 识别方式。
+
+| 操作 | 发送给你选择的服务商的内容 |
+| --- | --- |
+| 获取模型 | 查询模型列表，不发送书稿。保存设置不会调用模型。 |
+| 改用 AI 识别图片 / 识别扫描版 PDF | 确认后逐页发送所选图片或疑似扫描页的图像。识别可能有错漏，保存前请校对。 |
+| AI 识别书名与目录 | 段落编号和段首样本，最多 180 段，每段最多 56 个字符。只调整书名和目录，不改正文。编辑正文可恢复本地分章。 |
+| 试听、实时合成、生成 MP3 | 试听句或相应的朗读文本。导入书稿每个朗读段最多 360 个字符。 |
+
+浏览器直连你填写的 HTTPS 服务，**密钥仅在当前页面内存中使用，刷新后需重填**。请使用可信服务和限额密钥。识别、试听和合成可能计费；停止处理可以阻止后续请求，已发出的请求仍可能计费。
+
+<details>
+<summary>配置文档识别与语音服务：模型、协议和朗读风格</summary>
+
+两个服务都需要允许当前网页的跨域请求（CORS）及相应的鉴权头。可点「获取模型」或手动填写模型 ID。列表来自服务商，列出模型不代表有权限或支持相应任务。
+
+**文档识别**：在「导入新书 → AI 设置」中，为图片和扫描页选择支持图片输入的视觉模型，为书名和目录选择能输出 JSON 的对话模型。只选一个时两项共用。支持以下地址：
+
+- OpenAI 兼容：域名、基础地址（如 `https://example.com/v1`）或完整的 `/v1/chat/completions` 地址。
+- OpenAI Responses、Anthropic Messages、Gemini：分别填到 `/v1/responses`、`/v1/messages`、`/v1beta`。Anthropic 和 Gemini 官方域名可直接填写。地址栏旁会显示识别出的协议。
+
+**语音合成**：「听书设置 → API 接口设置」和「章节音频与下载 → 设置语音 API」共用配置。填写域名、以 `/v1` 结尾的基础地址或完整语音地址。模型查询使用 `GET /v1/models`，可选择或手填音色 ID。
+
+- 需要兼容 `POST /v1/audio/speech`，使用 Bearer 鉴权和 JSON 参数 `model`、`voice`、`input`、`response_format: "mp3"`，返回 MP3 二进制音频。
+- 若模型支持 `instructions`，可在「声音与朗读风格」里试试「用温暖的声音讲解，遇到术语稍作停顿」。不支持时留空。
+- 实时播放仅在页面内存中缓存最近 4 段，不能代替生成章节。地址、模型、音色和风格保存在当前浏览器，切换到其他语音来源会清除语音密钥。清除 API 配置不会删除已保存的录音。
+
+</details>
+
+## 内置有声读本
+
+没有书稿也能试：[打开远山听书](https://xue-ding-e-a.github.io/how-agentic-audio/)，在 ⇄ 中选择 **How Agentic**，从目录打开「认识智能体」，按 ▶。内置书使用 MiniMax 预先合成的录音，按段加载、预读下一段，**全书无需密钥**。
+
+和自行导入的纯文字书不同，这本示例保留了原书的图文排版。听到第一章的「观察结果」时，可以点开图 1-1，沿着箭头看一遍智能体如何使用工具，再双击下一句继续听。朗读会跳过代码块、独立公式、插图及图注、短片、引文序号和参考文献。
+
+<details>
+<summary>查看图文示例与全书目录（12 篇，608 段录音，约 11 小时 10 分钟）</summary>
 
 <p align="center">
-  <img src="docs/screenshots/agent-loop.jpg" width="880" alt="桌面端打开原图，查看软件智能体的运行循环与反馈路径">
+  <img src="docs/screenshots/agent-loop.jpg" width="880" alt="内置读本图 1-1：点开原图，查看软件智能体的运行循环与反馈路径">
 </p>
 
-### 调整阅读和听书习惯
-
-| 阅读设置 | 听书设置 | 朗读语速 |
-| :---: | :---: | :---: |
-| ![阅读设置：字号、自动跟读、短划优先和减少动态效果](docs/screenshots/reading.jpg) | ![听书设置：有声男声、播放音量和全书录音说明](docs/screenshots/sound.jpg) | ![打开倍速列表，当前选中 1.25 倍速](docs/screenshots/speed.jpg) |
-| 点 Aa 调字号和跟读 | 向左划，切换录音或系统朗读 | 0.75× 到 2×，共七档 |
-
-> 戴耳机时建议先调低系统音量。支持增益的浏览器中，播放器 **25% 为原声**，100% 为 4 倍增益。系统朗读直接使用设备音量，需有可用的中文语音。
-
-### 用自己的 API 定制朗读风格
-
-1. 打开[在线听书页](https://xue-ding-e-a.github.io/how-agentic-audio/)，点右上角 **听书设置 → API 接口设置**。默认仍是免费全书录音。
-2. 首次使用不预填任何服务商。填写自己信任的 HTTPS 地址和限额 API Key，点 **获取模型**。这一步只向所填服务商查询列表，不发送书稿、不合成音频。支持 OpenAI 兼容的语音合成接口，只有文字对话权限的密钥不一定能用。
-3. 选择 **语音模型**，再选 **基础音色**。优先显示服务商返回的音色，部分已知模型可选常用音色。若无法获取列表或未识别到所需选项，可从下拉菜单选择手动填写模型或音色 ID。
-4. 在 **声音与朗读风格** 中选一个示例，或把希望的声音特点、情绪和读法写在一起，例如「用低沉温暖的声音轻声讲解，遇到术语稍作停顿」。描述需要模型支持 `instructions`，不支持时请留空。点 **试听一句** 检查效果，满意后 **保存并启用**，回到正文点播放。
-
-**费用与隐私**：试听和正文会从浏览器直接向所选接口发送密钥和相应文本。保存设置不触发请求；实时播放时听完一段会继续合成下一段，暂停会停止后续调用，已发出的请求可能计费。实时播放仅在页面内存缓存最近 4 段；只有明确确认生成章节或全书时才批量合成并持久保存。地址、模型、音色和风格保存在当前浏览器，密钥不写入存储。切换其他语音模型或刷新会清除密钥。可在设置中清除 API 配置，已生成的录音需在「章节音频与下载」中另行清除。
-
-**接口要求**：填域名或以 `/v1` 结尾的基础地址，程序自动补全语音路径；也可填完整语音地址。模型查询使用同一服务的 `GET /v1/models`，根据名称和能力信息筛选语音模型，实际权限和音色以试听为准。合成使用 `POST /v1/audio/speech`、`Authorization: Bearer …` 和 JSON 参数 `model`、`voice`、`input`、`response_format: "mp3"`，返回 MP3 二进制音频。服务须允许听书页来源的跨域请求（CORS），包括 `Authorization` 和 `Content-Type` 请求头。无法跨域时，请使用自己信任且已配置跨域的网关，或切回免费录音。
-
-## 全书内容
-
-共 **12 篇、608 段录音，约 11 小时 10 分钟**。除了前言和下篇导读，还有十章正文：
+以下链接指向 Markdown 源稿。在线读本另有 90 张插图、137 个代码块、19 处独立公式和 15 张表格。短片与外部链接需要联网。
 
 | 上篇 · 设计智能体 | 下篇 · 研究智能体 |
 | --- | --- |
@@ -135,30 +143,34 @@ npm --prefix project start
 | | [09 具身智能体](project/chapter09.md) |
 | | [10 Agent Infra](project/chapter10.md) |
 
-表格链接指向 Markdown 源稿。要查看排版、插图和录音，请用[在线读本](https://xue-ding-e-a.github.io/how-agentic-audio/)的目录。读本保留 **90 张插图、137 个代码块、19 处独立公式和 15 张表格**。朗读跳过代码块、独立公式、插图及图注、短片、引文序号和参考文献。短片与外部链接需要联网。
-
-## 技术栈
-
-| 层 | 选择 | 解决的问题 |
-| --- | --- | --- |
-| 内容构建 | Node.js、markdown-it、jsdom | [同一次解析](project/book.cjs)生成图文和朗读稿，用源稿行号与字符偏移对齐段落 |
-| 阅读界面 | 原生 HTML、CSS、JavaScript | [侧栏手势](project/reader-motion.js)、字号和[双击定位](project/reader-controls.js)共用同一份正文 |
-| 声音与高亮 | HTML Audio、Web Audio、Web Speech | [播放器](project/stream-player.js)负责续播与预读；[小句定位](project/reading-cues.js)根据标点、时长及静音区间校准高亮 |
-| 在线发布 | GitHub Pages、静态 MP3 | 按朗读文本指纹匹配录音；改了文稿却缺少对应录音时，[构建](project/build-recorded.cjs)会报错 |
-| 可选合成 | Node.js 本机服务、MiniMax、ElevenLabs | [按模型、音色与文本缓存](project/listening.cjs)，播放和后台生成可共用一次请求 |
-| 验证 | Node.js Test Runner、Playwright | 逐章核对原文，模拟全书朗读，另用真实 MP3 检查播放及进度恢复 |
+</details>
 
 ## 快速开始
 
-**只想预览公开版**：克隆仓库，在根目录启动静态服务即可。示例使用 Python 3，不需要安装前端依赖。
+日常读书和听书直接用[在线版](https://xue-ding-e-a.github.io/how-agentic-audio/)。若要在本机运行，或导入不允许浏览器跨域直读的公开网页，准备好 **Node.js 20.16+**。仓库已包含构建产物，启动书架无需安装依赖。
 
 ```bash
 git clone --depth 1 https://github.com/xue-ding-e-a/how-agentic-audio.git
 cd how-agentic-audio
-python3 -m http.server 8000 --bind 127.0.0.1
+npm --prefix project start
 ```
 
-打开 <http://127.0.0.1:8000/>。不要直接双击 HTML 文件，浏览器可能阻止页面读取相对路径下的录音。
+在同一台设备打开 <http://127.0.0.1:17630/>，按 `Ctrl+C` 停止服务。本机服务只监听回环地址，提供书架资源并代为读取指定的公开网页，不接收本地书稿或 AI 密钥。
+
+只想预览与 GitHub Pages 相同的静态版，也可在仓库根目录运行 `python3 -m http.server 8000 --bind 127.0.0.1`，打开 <http://127.0.0.1:8000/>。不要直接双击 HTML 文件。
+
+## 技术栈
+
+| 模块 | 实现 |
+| --- | --- |
+| 导入与分章 | [文件提取](project/library-extract.mjs)结合 PDF.js、fflate、CFB 和浏览器 DOM；[图片识别](project/library-ocr.js)在 Web Worker 中运行 Tesseract；[分章](project/library-core.mjs)核对模型返回的段落位置。 |
+| 个人书架 | [书架](project/library.js)用 IndexedDB 按书存储正文，[阅读记录](project/reader-history.js)按章区分阅读位置和收听位置。 |
+| 原文跟读 | [播放器](project/stream-player.js)使用 HTML Audio、Web Audio 和 Web Speech；[小句定位](project/reading-cues.js)结合标点、语音边界和录音停顿同步高亮。 |
+| AI 有声书 | [语音接口](project/speech-api.js)直连用户选择的服务；[章节音频](project/library-audio.js)逐段保存，[MP3 处理](project/chapter-mp3.mjs)校验音频帧并整理下载。 |
+| 内置读本 | Node.js、markdown-it 和 jsdom 从[同一份源稿](project/book.cjs)生成图文和朗读稿。[公开版构建](project/build-recorded.cjs)检查内置录音并打包静态入口。 |
+
+<details>
+<summary>开发、重建与旧版单书服务</summary>
 
 **修改源码**：需要 Node.js 20.16 或更新版本。以下命令从仓库根目录开始。
 
@@ -166,18 +178,17 @@ python3 -m http.server 8000 --bind 127.0.0.1
 cd project
 npm ci
 npm run build:pages     # 检查录音并重建公开入口
-npm start               # 启动多书书架，访问 127.0.0.1:17630
-npm run start:live      # 原本机实时合成服务，端口 17629
-npm run build:live      # 重建本机实时合成版
-npm run preview:mobile  # 生成云端中转测试页，不用于发布
-npm run test:book       # 核对四份网页的正文、插图和朗读分段
+npm start               # 启动书架，访问 127.0.0.1:17630
 ```
 
-**想为内置书单独合成**：在 `project/` 运行 `npm run start:phone`，在同一台设备打开 <http://127.0.0.1:17629/setup>。这套旧版单书页面支持两种模型、八种 AI 音色，与多书书架的自定义 API 分开运行。详见[手机配置与可选的云端部署](project/MOBILE.md)。
+**旧版单书服务**与多书书架的自定义 API 分开运行。`npm run build:live` 重建单书版，`npm run start:live` 启动实时合成服务；手机上可用 `npm run start:phone` 后打开 <http://127.0.0.1:17629/setup>。`npm run preview:mobile` 生成云端中转测试页，不用于发布。详见[手机配置与可选的云端部署](project/MOBILE.md)。
 
-> 只有自行生成新录音才需要语音服务密钥。开启「自动缓存全书」后，即使播放暂停，合成也可能继续计费。只想试听一段，请先关闭该开关，再配置限额密钥。不要向仓库提交密钥或个人缓存。
+> 旧版开启「自动缓存全书」后，即使播放暂停，合成也可能继续计费。只想试听一段，请先关闭该开关，再配置限额密钥。
 
-## 项目结构
+</details>
+
+<details>
+<summary>项目结构</summary>
 
 ```text
 index.html              GitHub Pages 公开入口
@@ -205,26 +216,36 @@ project/
 └─ tests/               浏览器测试依赖和辅助函数
 ```
 
-## 验证与部署
+</details>
 
-在 `project/` 安装测试依赖。浏览器测试默认使用本机 Chrome，可用 `PLAYWRIGHT_CORE` 指定已配套安装 Chromium 的 Playwright Core 路径。
+<details>
+<summary>验证与部署</summary>
+
+在 `project/` 运行 `npm ci` 后安装测试依赖。浏览器测试默认使用本机 Chrome，可用 `PLAYWRIGHT_CORE` 指定已配套安装 Chromium 的 Playwright Core 路径。
 
 ```bash
 npm ci --prefix tests
-npm run test:library        # 文件、网页、多书、MP3 导出和模拟 API；需要 Playwright Chromium
+npm run test:library        # 文件、图片 OCR、网页、多书切换和 MP3 导出
+npm run test:motion         # 阅读器和书架动效
+npm run test:cues           # 小句切分、跟读与定位
 npm run test:phone          # 本机服务与密钥隔离
 npm run test:api            # 模拟自定义接口，验证试听、播放、费用控制与密钥隔离
+npm run test:book           # 核对四份网页的正文、插图和朗读分段
 npm run test:book:browser   # 全书模拟朗读、插图解码及高亮
 npm run test:recorded       # 真实录音、选章与进度恢复
 npm run test:history        # 续读、秒级续听、切章与旧记录兼容
-node screenshots.cjs        # 从公开版重新截取本文界面
+node screenshots.cjs        # 截取内置读本界面
 ```
 
-GitHub Pages 从 `main` 分支根目录发布。修改书稿后先核对[分段索引](project/track-starts.json)，补齐新录音，重新构建并测试。提交时一起保留根目录入口、`library-vendor/`、MP3、`audio/`、`book-art/` 和 `.nojekyll`。上线后用 `npm run test:recorded -- --online` 验证[生产地址](project/pages-url.txt)。
+GitHub Pages 从 `main` 分支根目录发布。修改内置书稿后先核对[分段索引](project/track-starts.json)，补齐新录音，重新构建并测试。提交时一起保留根目录入口、`library-vendor/`、MP3、`audio/`、`book-art/` 和 `.nojekyll`。不要提交个人书稿、密钥或缓存。上线后用 `npm run test:recorded -- --online` 验证[生产地址](project/pages-url.txt)。
+
+</details>
 
 ## 许可与致谢
 
+- 请只导入有权使用的内容。自行导入的书稿和生成的音频不属于内置读本，分享时请遵守原作授权和语音服务条款。
 - 图片识别使用 [Tesseract.js Core](https://github.com/naptha/tesseract.js-core)（[Apache-2.0](library-vendor/ocr/LICENSE-tesseract)）和 [tessdata](https://github.com/naptha/tessdata) 的简体中文与英文 `4.0.0_best_int` 语言包。
-- 正文、插图与短片来自 Datawhale [《How-Agentic》](https://github.com/datawhalechina/how-agentic)，本读本基于[原书版本 9410392](https://github.com/datawhalechina/how-agentic/tree/94103927d12def32b837484025d03f4460eca723/docs)重新排版、切分朗读文本并合成中文音频。感谢原书作者与贡献者。
-- 本读本按 [CC BY-NC-SA 4.0](LICENSE) 分享。转载或改编请保留署名、注明改动、限非商业使用，并以相同方式共享。AI 合成语音可能存在多音字、术语或断句偏差，请以原书为准。
-- 发现错读、缺图或定位偏差？欢迎[提交 Issue](https://github.com/xue-ding-e-a/how-agentic-audio/issues)，附上章节、段号、相关句子和浏览器版本。
+- 内置读本的正文、插图与短片来自 Datawhale [《How-Agentic》](https://github.com/datawhalechina/how-agentic)。本项目基于[原书版本 9410392](https://github.com/datawhalechina/how-agentic/tree/94103927d12def32b837484025d03f4460eca723/docs)重新排版、切分朗读文本并合成中文音频。感谢原书作者与贡献者。
+- 内置读本按 [CC BY-NC-SA 4.0](LICENSE) 分享。转载或改编请保留署名、注明改动、限非商业使用，并以相同方式共享。AI 合成语音可能存在多音字、术语或断句偏差，请以原书为准。
+
+遇到导入失败、跟读偏移或下载问题？欢迎[提交 Issue](https://github.com/xue-ding-e-a/how-agentic-audio/issues)，写明来源格式、设备、浏览器版本和复现步骤。请勿附上私人文稿或 API 密钥。
